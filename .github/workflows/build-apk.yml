@@ -33,6 +33,7 @@ jobs:
       - name: Check Project
         run: |
           echo "Checking DhoopKart project..."
+          flutter --version
           ls -la
           test -f pubspec.yaml
 
@@ -41,6 +42,30 @@ jobs:
           if [ ! -f android/app/build.gradle ] && [ ! -f android/app/build.gradle.kts ]; then
             flutter create --platforms=android --org com.example --project-name dhoopkart .
           fi
+
+      - name: Configure Gradle Repositories
+        run: |
+          mkdir -p "$HOME/.gradle"
+
+          cat > "$HOME/.gradle/init.gradle" <<'EOF'
+          gradle.beforeSettings { settings ->
+              settings.pluginManagement.repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+
+          gradle.beforeProject { project ->
+              project.buildscript.repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          EOF
+
+          echo "Gradle repositories configured."
 
       - name: Show Android Package Name
         run: |
@@ -77,7 +102,6 @@ jobs:
               target.write_text(content)
 
           print("Google Services plugin configured.")
-
           PY
 
       - name: Install Dependencies
