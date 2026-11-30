@@ -79,8 +79,8 @@ class SellerModel {
   static DateTime _dateFromMap(dynamic value) {
     if (value is DateTime) return value;
 
-    // Firestore Timestamp support without extra imports
-    if (value != null && value.runtimeType.toString() == 'Timestamp') {
+    if (value != null &&
+        value.runtimeType.toString() == 'Timestamp') {
       return value.toDate();
     }
 
@@ -95,6 +95,7 @@ class SellerModel {
     String? status,
     bool? isActive,
     DateTime? approvedAt,
+    bool clearApprovedAt = false,
   }) {
     return SellerModel(
       sellerId: sellerId,
@@ -111,7 +112,8 @@ class SellerModel {
       status: status ?? this.status,
       isActive: isActive ?? this.isActive,
       createdAt: createdAt,
-      approvedAt: approvedAt ?? this.approvedAt,
+      approvedAt:
+          clearApprovedAt ? null : (approvedAt ?? this.approvedAt),
     );
   }
 }
