@@ -17,25 +17,83 @@ class _AdminSellersScreenState extends State<AdminSellersScreen> {
 
   late Stream<List<SellerModel>> pendingSellers;
 
+  final Set<String> _processingIds = {};
+
   @override
   void initState() {
     super.initState();
-    loadSellers();
-  }
-
-  void loadSellers() {
     pendingSellers = _sellerService.getPendingSellers();
   }
 
   Future<void> refreshSellers() async {
     setState(() {
-      loadSellers();
+      pendingSellers = _sellerService.getPendingSellers();
     });
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+  }
 
-    // StreamBuilder automatically receives the new stream.
-    await Future<void>.delayed(
-      const Duration(milliseconds: 300),
+  Future<void> _updateSeller(
+    SellerModel seller, {
+    required bool approve,
+  }) async {
+    final action = approve ? 'Approve' : 'Reject';
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: Text('$action Seller?'),
+          content: Text(
+            'Are you sure you want to $action '
+            '${seller.shopName}?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: Text(action),
+            ),
+          ],
+        );
+      },
     );
+
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _processingIds.add(seller.userId));
+
+    try {
+      if (approve) {
+        await _sellerService.approveSeller(seller.userId);
+      } else {
+        await _sellerService.rejectSeller(seller.userId);
+      }
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            approve
+                ? 'Seller approved successfully'
+                : 'Seller application rejected',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error: $e')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _processingIds.remove(seller.userId));
+      }
+    }
   }
 
   void showSellerDetails(SellerModel seller) {
@@ -113,6 +171,8 @@ class _AdminSellersScreenState extends State<AdminSellersScreen> {
   }
 
   Widget sellerCard(SellerModel seller) {
+    final isProcessing = _processingIds.contains(seller.userId);
+
     return Card(
       margin: const EdgeInsets.only(bottom: 14),
       child: Padding(
@@ -143,9 +203,7 @@ class _AdminSellersScreenState extends State<AdminSellersScreen> {
                       ),
                       Text(
                         seller.ownerName,
-                        style: const TextStyle(
-                          color: Colors.grey,
-                        ),
+                        style: const TextStyle(color: Colors.grey),
                       ),
                     ],
                   ),
@@ -163,19 +221,42 @@ class _AdminSellersScreenState extends State<AdminSellersScreen> {
             const SizedBox(height: 5),
             Text('City: ${seller.city}'),
             const SizedBox(height: 15),
+            OutlinedButton(
+              onPressed: () => showSellerDetails(seller),
+              child: const Text('View Details'),
+            ),
+            const SizedBox(height: 10),
             Row(
               children: [
                 Expanded(
                   child: OutlinedButton(
-                    onPressed: () => showSellerDetails(seller),
-                    child: const Text('View Details'),
+                    onPressed: isProcessing
+                        ? null
+                        : () => _updateSeller(
+                              seller,
+                              approve: false,
+                            ),
+                    child: const Text('Reject'),
                   ),
                 ),
                 const SizedBox(width: 10),
-                const Expanded(
+                Expanded(
                   child: ElevatedButton(
-                    onPressed: null,
-                    child: Text('Review Pending'),
+                    onPressed: isProcessing
+                        ? null
+                        : () => _updateSeller(
+                              seller,
+                              approve: true,
+                            ),
+                    child: isProcessing
+                        ? const SizedBox(
+                            height: 18,
+                            width: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                            ),
+                          )
+                        : const Text('Approve'),
                   ),
                 ),
               ],
@@ -202,8 +283,7 @@ class _AdminSellersScreenState extends State<AdminSellersScreen> {
       body: StreamBuilder<List<SellerModel>>(
         stream: pendingSellers,
         builder: (context, snapshot) {
-          if (snapshot.connectionState ==
-              ConnectionState.waiting) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(
               child: CircularProgressIndicator(),
             );
