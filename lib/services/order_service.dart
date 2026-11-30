@@ -29,7 +29,9 @@ class OrderService {
   Future<OrderModel?> getOrder(String orderId) async {
     final doc = await _orders.doc(orderId).get();
 
-    if (!doc.exists || doc.data() == null) return null;
+    if (!doc.exists || doc.data() == null) {
+      return null;
+    }
 
     return _orderFromDocument(doc);
   }
@@ -129,12 +131,20 @@ class OrderService {
     });
   }
 
+  // Convert Firestore document into OrderModel
   OrderModel _orderFromDocument(
-    QueryDocumentSnapshot<Map<String, dynamic>> doc,
+    DocumentSnapshot<Map<String, dynamic>> doc,
   ) {
-    return _parseOrder(doc.id, doc.data());
+    final data = doc.data();
+
+    if (data == null) {
+      throw StateError('Order document has no data: ${doc.id}');
+    }
+
+    return _parseOrder(doc.id, data);
   }
 
+  // Parse order data
   OrderModel _parseOrder(
     String id,
     Map<String, dynamic> data,
