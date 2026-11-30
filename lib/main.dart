@@ -15,6 +15,8 @@ import 'screens/product_details_screen.dart';
 import 'screens/checkout_screen.dart';
 import 'screens/my_orders_screen.dart';
 import 'screens/seller_dashboard_screen.dart';
+import 'screens/seller_status_screen.dart';
+import 'screens/product_upload_screen.dart';
 import 'screens/admin_dashboard_screen.dart';
 
 // COLORS
@@ -196,6 +198,7 @@ class HomePage extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          // WELCOME BANNER
           Container(
             padding: const EdgeInsets.all(22),
             decoration: BoxDecoration(
@@ -390,13 +393,17 @@ class CategoryProductsPage extends StatelessWidget {
           }
 
           if (snapshot.hasError) {
-            return const Center(child: Text('Unable to load products.'));
+            return const Center(
+              child: Text('Unable to load products.'),
+            );
           }
 
           final products = snapshot.data ?? [];
 
           if (products.isEmpty) {
-            return const Center(child: Text('No products available.'));
+            return const Center(
+              child: Text('No products available.'),
+            );
           }
 
           return GridView.builder(
@@ -626,7 +633,9 @@ class CartPage extends StatelessWidget {
                                       productId: item.productId,
                                     );
                                   },
-                                  icon: const Icon(Icons.remove_circle_outline),
+                                  icon: const Icon(
+                                    Icons.remove_circle_outline,
+                                  ),
                                 ),
                                 Text('${item.quantity}'),
                                 IconButton(
@@ -636,7 +645,9 @@ class CartPage extends StatelessWidget {
                                       productId: item.productId,
                                     );
                                   },
-                                  icon: const Icon(Icons.add_circle_outline),
+                                  icon: const Icon(
+                                    Icons.add_circle_outline,
+                                  ),
                                 ),
                               ],
                             ),
@@ -722,6 +733,7 @@ class AccountPage extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          // PROFILE
           Container(
             padding: const EdgeInsets.all(22),
             decoration: BoxDecoration(
@@ -755,10 +767,11 @@ class AccountPage extends StatelessWidget {
 
           const SizedBox(height: 20),
 
+          // MY ORDERS
           AccountItem(
             icon: Icons.receipt_long,
             title: 'My Orders',
-            subtitle: 'Track your orders',
+            subtitle: 'Track your orders and order status',
             onTap: () {
               Navigator.push(
                 context,
@@ -769,10 +782,11 @@ class AccountPage extends StatelessWidget {
             },
           ),
 
+          // BECOME A SELLER
           AccountItem(
-            icon: Icons.storefront,
-            title: 'Seller Dashboard',
-            subtitle: 'Register and manage your shop',
+            icon: Icons.storefront_outlined,
+            title: 'Become a Seller',
+            subtitle: 'Register your shop on DhoopKart',
             onTap: () {
               Navigator.push(
                 context,
@@ -783,6 +797,52 @@ class AccountPage extends StatelessWidget {
             },
           ),
 
+          // SELLER APPLICATION STATUS
+          AccountItem(
+            icon: Icons.pending_actions,
+            title: 'Seller Application Status',
+            subtitle: 'Check your seller approval status',
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const SellerStatusScreen(),
+                ),
+              );
+            },
+          ),
+
+          // SELLER DASHBOARD
+          AccountItem(
+            icon: Icons.dashboard_outlined,
+            title: 'Seller Dashboard',
+            subtitle: 'Manage your seller account',
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const SellerDashboardScreen(),
+                ),
+              );
+            },
+          ),
+
+          // UPLOAD PRODUCT
+          AccountItem(
+            icon: Icons.add_box_outlined,
+            title: 'Upload a Product',
+            subtitle: 'Add a new product to DhoopKart',
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const ProductUploadScreen(),
+                ),
+              );
+            },
+          ),
+
+          // AAYUSHRI
           AccountItem(
             icon: Icons.spa_outlined,
             title: 'AAYUSHRI',
@@ -797,7 +857,7 @@ class AccountPage extends StatelessWidget {
             },
           ),
 
-          // Admin option only appears for accounts with admin role.
+          // ADMIN DASHBOARD
           if (user != null)
             StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
               stream: FirebaseFirestore.instance
@@ -827,6 +887,7 @@ class AccountPage extends StatelessWidget {
               },
             ),
 
+          // ABOUT
           AccountItem(
             icon: Icons.info_outline,
             title: 'About DhoopKart',
@@ -841,6 +902,7 @@ class AccountPage extends StatelessWidget {
             },
           ),
 
+          // LOGOUT
           AccountItem(
             icon: Icons.logout,
             title: 'Logout',
@@ -1205,7 +1267,10 @@ class AccountItem extends StatelessWidget {
           style: const TextStyle(fontWeight: FontWeight.bold),
         ),
         subtitle: Text(subtitle),
-        trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+        trailing: const Icon(
+          Icons.arrow_forward_ios,
+          size: 16,
+        ),
         onTap: onTap,
       ),
     );
