@@ -1,8 +1,21 @@
+
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+import 'models/product_model.dart';
+import 'models/cart_model.dart';
+
+import 'services/product_service.dart';
+import 'services/cart_service.dart';
 
 import 'screens/login_screen.dart';
+import 'screens/product_details_screen.dart';
+import 'screens/checkout_screen.dart';
+import 'screens/my_orders_screen.dart';
+import 'screens/seller_dashboard_screen.dart';
+import 'screens/admin_dashboard_screen.dart';
 
 // COLORS
 const Color saffron = Color(0xFFFF8A00);
@@ -18,7 +31,7 @@ Future<void> main() async {
   runApp(const DhoopKartApp());
 }
 
-// MAIN APP
+// APP
 class DhoopKartApp extends StatelessWidget {
   const DhoopKartApp({super.key});
 
@@ -39,7 +52,6 @@ class DhoopKartApp extends StatelessWidget {
           backgroundColor: cream,
           foregroundColor: deepBrown,
           elevation: 0,
-          centerTitle: false,
         ),
       ),
       home: StreamBuilder<User?>(
@@ -47,9 +59,7 @@ class DhoopKartApp extends StatelessWidget {
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Scaffold(
-              body: Center(
-                child: CircularProgressIndicator(),
-              ),
+              body: Center(child: CircularProgressIndicator()),
             );
           }
 
@@ -66,69 +76,6 @@ class DhoopKartApp extends StatelessWidget {
   }
 }
 
-// PRODUCT MODEL
-class Product {
-  final String name;
-  final int price;
-  final String emoji;
-  final String category;
-  final String description;
-
-  Product({
-    required this.name,
-    required this.price,
-    required this.emoji,
-    required this.category,
-    required this.description,
-  });
-}
-
-// DEMO PRODUCTS
-final List<Product> products = [
-  Product(
-    name: 'Premium Dhoop Sticks',
-    price: 99,
-    emoji: '🪔',
-    category: 'Dhoop',
-    description: 'Premium quality aromatic dhoop sticks.',
-  ),
-  Product(
-    name: 'Chandan Dhoop',
-    price: 149,
-    emoji: '🌿',
-    category: 'Dhoop',
-    description: 'Chandan fragrance dhoop.',
-  ),
-  Product(
-    name: 'Rose Agarbatti',
-    price: 79,
-    emoji: '🌹',
-    category: 'Agarbatti',
-    description: 'Pleasant rose fragrance agarbatti.',
-  ),
-  Product(
-    name: 'Camphor',
-    price: 59,
-    emoji: '✨',
-    category: 'Puja Items',
-    description: 'Daily puja camphor.',
-  ),
-  Product(
-    name: 'Puja Combo',
-    price: 249,
-    emoji: '🎁',
-    category: 'Combo',
-    description: 'Useful items for daily puja.',
-  ),
-  Product(
-    name: 'Temple Dhoop',
-    price: 129,
-    emoji: '🙏',
-    category: 'Dhoop',
-    description: 'Traditional temple fragrance.',
-  ),
-];
-
 // MAIN NAVIGATION
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
@@ -139,60 +86,14 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   int selectedIndex = 0;
-  final List<Product> cart = [];
-
-  void addToCart(Product product) {
-    setState(() {
-      cart.add(product);
-    });
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('${product.name} cart mein add ho gaya'),
-        duration: const Duration(seconds: 2),
-      ),
-    );
-  }
-
-  void removeFromCart(int index) {
-    setState(() {
-      cart.removeAt(index);
-    });
-  }
 
   @override
   Widget build(BuildContext context) {
     final pages = [
-      HomePage(onAdd: addToCart),
-      SearchPage(onAdd: addToCart),
-      CartPage(
-        cart: cart,
-        onRemove: removeFromCart,
-      ),
-      AccountPage(
-        onSeller: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => SellerDashboardPage(
-                onSave: (product) {
-                  setState(() {
-                    products.add(product);
-                  });
-                },
-              ),
-            ),
-          );
-        },
-        onAdmin: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => const AdminPage(),
-            ),
-          );
-        },
-      ),
+      const HomePage(),
+      const SearchPage(),
+      const CartPage(),
+      const AccountPage(),
     ];
 
     return Scaffold(
@@ -237,12 +138,25 @@ class _MainShellState extends State<MainShell> {
 
 // HOME PAGE
 class HomePage extends StatelessWidget {
-  final ValueChanged<Product> onAdd;
+  const HomePage({super.key});
 
-  const HomePage({
-    super.key,
-    required this.onAdd,
-  });
+  final List<String> categories = const [
+    'Dhoop',
+    'Agarbatti',
+    'Puja Items',
+    'Havan Samagri',
+    'Camphor',
+    'Other',
+  ];
+
+  void openProduct(BuildContext context, ProductModel product) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ProductDetailsScreen(product: product),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -263,6 +177,7 @@ class HomePage extends StatelessWidget {
         ),
         actions: [
           IconButton(
+            tooltip: 'Aayushri',
             onPressed: () {
               Navigator.push(
                 context,
@@ -271,7 +186,10 @@ class HomePage extends StatelessWidget {
                 ),
               );
             },
-            icon: const Icon(Icons.favorite_border),
+            icon: const Icon(
+              Icons.spa_outlined,
+              color: saffron,
+            ),
           ),
         ],
       ),
@@ -292,7 +210,7 @@ class HomePage extends StatelessWidget {
                 Text(
                   'Welcome to DhoopKart',
                   style: TextStyle(
-                    fontSize: 23,
+                    fontSize: 24,
                     fontWeight: FontWeight.bold,
                     color: Colors.white,
                   ),
@@ -305,9 +223,9 @@ class HomePage extends StatelessWidget {
                     fontSize: 15,
                   ),
                 ),
-                SizedBox(height: 15),
+                SizedBox(height: 14),
                 Text(
-                  '🪔  Dhoop • Agarbatti • Puja Items',
+                  '🪔 Dhoop • Agarbatti • Puja Items',
                   style: TextStyle(
                     color: deepBrown,
                     fontWeight: FontWeight.bold,
@@ -316,39 +234,132 @@ class HomePage extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: 24),
-          const SectionTitle(title: 'Shop by Category'),
-          const SizedBox(height: 12),
-          SizedBox(
-            height: 105,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              children: const [
-                CategoryTile(emoji: '🪔', title: 'Dhoop'),
-                CategoryTile(emoji: '🌹', title: 'Agarbatti'),
-                CategoryTile(emoji: '🙏', title: 'Puja Items'),
-                CategoryTile(emoji: '🎁', title: 'Combo'),
-              ],
+
+          const SizedBox(height: 22),
+
+          // AAYUSHRI BANNER
+          InkWell(
+            borderRadius: BorderRadius.circular(18),
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const AayushriPage(),
+                ),
+              );
+            },
+            child: Container(
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                color: lightBrown,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: gold),
+              ),
+              child: const Row(
+                children: [
+                  Text('🌸', style: TextStyle(fontSize: 42)),
+                  SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'AAYUSHRI',
+                          style: TextStyle(
+                            fontSize: 21,
+                            fontWeight: FontWeight.bold,
+                            color: deepBrown,
+                          ),
+                        ),
+                        Text(
+                          'Affordable Premium Dhoop Collection',
+                          style: TextStyle(color: deepBrown),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(Icons.arrow_forward_ios, color: deepBrown),
+                ],
+              ),
             ),
           ),
+
           const SizedBox(height: 24),
+
+          const SectionTitle(title: 'Shop by Category'),
+          const SizedBox(height: 12),
+
+          SizedBox(
+            height: 100,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: categories.map((category) {
+                return CategoryTile(
+                  title: category,
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => CategoryProductsPage(
+                          category: category,
+                        ),
+                      ),
+                    );
+                  },
+                );
+              }).toList(),
+            ),
+          ),
+
+          const SizedBox(height: 24),
+
           const SectionTitle(title: 'Popular Products'),
           const SizedBox(height: 12),
-          GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: products.length,
-            gridDelegate:
-                const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              mainAxisSpacing: 12,
-              crossAxisSpacing: 12,
-              childAspectRatio: .72,
-            ),
-            itemBuilder: (context, index) {
-              return ProductCard(
-                product: products[index],
-                onAdd: () => onAdd(products[index]),
+
+          StreamBuilder<List<ProductModel>>(
+            stream: ProductService().getApprovedProducts(),
+            builder: (context, snapshot) {
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const Center(
+                  child: CircularProgressIndicator(),
+                );
+              }
+
+              if (snapshot.hasError) {
+                return const Text('Unable to load products.');
+              }
+
+              final products = snapshot.data ?? [];
+
+              if (products.isEmpty) {
+                return const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(25),
+                    child: Text('Products will appear here soon.'),
+                  ),
+                );
+              }
+
+              return GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: products.length,
+                gridDelegate:
+                    const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 2,
+                  mainAxisSpacing: 12,
+                  crossAxisSpacing: 12,
+                  childAspectRatio: .68,
+                ),
+                itemBuilder: (context, index) {
+                  return ProductCard(
+                    product: products[index],
+                    onTap: () => openProduct(
+                      context,
+                      products[index],
+                    ),
+                  );
+                },
               );
             },
           ),
@@ -358,14 +369,71 @@ class HomePage extends StatelessWidget {
   }
 }
 
+// CATEGORY PRODUCTS PAGE
+class CategoryProductsPage extends StatelessWidget {
+  final String category;
+
+  const CategoryProductsPage({
+    super.key,
+    required this.category,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(category)),
+      body: StreamBuilder<List<ProductModel>>(
+        stream: ProductService().getProductsByCategory(category),
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+
+          if (snapshot.hasError) {
+            return const Center(child: Text('Unable to load products.'));
+          }
+
+          final products = snapshot.data ?? [];
+
+          if (products.isEmpty) {
+            return const Center(child: Text('No products available.'));
+          }
+
+          return GridView.builder(
+            padding: const EdgeInsets.all(12),
+            itemCount: products.length,
+            gridDelegate:
+                const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
+              mainAxisSpacing: 12,
+              crossAxisSpacing: 12,
+              childAspectRatio: .68,
+            ),
+            itemBuilder: (context, index) {
+              return ProductCard(
+                product: products[index],
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => ProductDetailsScreen(
+                        product: products[index],
+                      ),
+                    ),
+                  );
+                },
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+}
+
 // SEARCH PAGE
 class SearchPage extends StatefulWidget {
-  final ValueChanged<Product> onAdd;
-
-  const SearchPage({
-    super.key,
-    required this.onAdd,
-  });
+  const SearchPage({super.key});
 
   @override
   State<SearchPage> createState() => _SearchPageState();
@@ -376,19 +444,8 @@ class _SearchPageState extends State<SearchPage> {
 
   @override
   Widget build(BuildContext context) {
-    final results = products.where((product) {
-      return product.name.toLowerCase().contains(
-            searchText.toLowerCase(),
-          ) ||
-          product.category.toLowerCase().contains(
-            searchText.toLowerCase(),
-          );
-    }).toList();
-
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Search Products'),
-      ),
+      appBar: AppBar(title: const Text('Search Products')),
       body: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -396,7 +453,7 @@ class _SearchPageState extends State<SearchPage> {
             TextField(
               onChanged: (value) {
                 setState(() {
-                  searchText = value;
+                  searchText = value.trim().toLowerCase();
                 });
               },
               decoration: InputDecoration(
@@ -412,26 +469,62 @@ class _SearchPageState extends State<SearchPage> {
             ),
             const SizedBox(height: 16),
             Expanded(
-              child: results.isEmpty
-                  ? const Center(
-                      child: Text('No products found'),
-                    )
-                  : GridView.builder(
-                      itemCount: results.length,
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 2,
-                        mainAxisSpacing: 12,
-                        crossAxisSpacing: 12,
-                        childAspectRatio: .72,
-                      ),
-                      itemBuilder: (context, index) {
-                        return ProductCard(
-                          product: results[index],
-                          onAdd: () => widget.onAdd(results[index]),
-                        );
-                      },
+              child: StreamBuilder<List<ProductModel>>(
+                stream: ProductService().getApprovedProducts(),
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState ==
+                      ConnectionState.waiting) {
+                    return const Center(
+                      child: CircularProgressIndicator(),
+                    );
+                  }
+
+                  if (snapshot.hasError) {
+                    return const Center(
+                      child: Text('Unable to search products.'),
+                    );
+                  }
+
+                  final allProducts = snapshot.data ?? [];
+
+                  final results = allProducts.where((product) {
+                    return product.name.toLowerCase().contains(searchText) ||
+                        product.category.toLowerCase().contains(searchText);
+                  }).toList();
+
+                  if (results.isEmpty) {
+                    return const Center(
+                      child: Text('No products found.'),
+                    );
+                  }
+
+                  return GridView.builder(
+                    itemCount: results.length,
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 2,
+                      mainAxisSpacing: 12,
+                      crossAxisSpacing: 12,
+                      childAspectRatio: .68,
                     ),
+                    itemBuilder: (context, index) {
+                      return ProductCard(
+                        product: results[index],
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => ProductDetailsScreen(
+                                product: results[index],
+                              ),
+                            ),
+                          );
+                        },
+                      );
+                    },
+                  );
+                },
+              ),
             ),
           ],
         ),
@@ -442,28 +535,37 @@ class _SearchPageState extends State<SearchPage> {
 
 // CART PAGE
 class CartPage extends StatelessWidget {
-  final List<Product> cart;
-  final ValueChanged<int> onRemove;
-
-  const CartPage({
-    super.key,
-    required this.cart,
-    required this.onRemove,
-  });
+  const CartPage({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final total = cart.fold<int>(
-      0,
-      (sum, product) => sum + product.price,
-    );
+    final user = FirebaseAuth.instance.currentUser;
+
+    if (user == null) {
+      return const Scaffold(
+        body: Center(child: Text('Please login first.')),
+      );
+    }
+
+    final cartService = CartService();
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('My Cart'),
-      ),
-      body: cart.isEmpty
-          ? const Center(
+      appBar: AppBar(title: const Text('My Cart')),
+      body: StreamBuilder<List<CartModel>>(
+        stream: cartService.getCartItems(user.uid),
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+
+          if (snapshot.hasError) {
+            return const Center(child: Text('Unable to load cart.'));
+          }
+
+          final items = snapshot.data ?? [];
+
+          if (items.isEmpty) {
+            return const Center(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
@@ -483,515 +585,125 @@ class CartPage extends StatelessWidget {
                   Text('Add some products to continue.'),
                 ],
               ),
-            )
-          : Column(
-              children: [
-                Expanded(
-                  child: ListView.builder(
-                    padding: const EdgeInsets.all(12),
-                    itemCount: cart.length,
-                    itemBuilder: (context, index) {
-                      final product = cart[index];
+            );
+          }
 
-                      return Card(
-                        color: Colors.white,
-                        child: ListTile(
-                          leading: Text(
-                            product.emoji,
-                            style: const TextStyle(fontSize: 30),
-                          ),
-                          title: Text(product.name),
-                          subtitle: Text('₹${product.price}'),
-                          trailing: IconButton(
-                            icon: const Icon(
-                              Icons.delete_outline,
-                              color: Colors.red,
-                            ),
-                            onPressed: () => onRemove(index),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.all(18),
-                  color: Colors.white,
-                  child: Column(
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text(
-                            'Total Amount',
-                            style: TextStyle(fontSize: 17),
-                          ),
-                          Text(
-                            '₹$total',
-                            style: const TextStyle(
-                              fontSize: 21,
-                              fontWeight: FontWeight.bold,
-                              color: deepBrown,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-                      SizedBox(
-                        width: double.infinity,
-                        child: ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: saffron,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.all(15),
-                          ),
-                          onPressed: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => CheckoutPage(
-                                  total: total,
-                                ),
-                              ),
-                            );
-                          },
-                          child: const Text('Proceed to Checkout'),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-    );
-  }
-}
+          final total = cartService.calculateTotal(items);
 
-// CHECKOUT PAGE
-class CheckoutPage extends StatefulWidget {
-  final int total;
-
-  const CheckoutPage({
-    super.key,
-    required this.total,
-  });
-
-  @override
-  State<CheckoutPage> createState() => _CheckoutPageState();
-}
-
-class _CheckoutPageState extends State<CheckoutPage> {
-  final nameController = TextEditingController();
-  final phoneController = TextEditingController();
-  final addressController = TextEditingController();
-
-  @override
-  void dispose() {
-    nameController.dispose();
-    phoneController.dispose();
-    addressController.dispose();
-    super.dispose();
-  }
-
-  void placeOrder() {
-    if (nameController.text.trim().isEmpty ||
-        phoneController.text.trim().isEmpty ||
-        addressController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please fill all delivery details'),
-        ),
-      );
-      return;
-    }
-
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Demo Checkout'),
-        content: const Text(
-          'Your details have been entered. Online order placement is not connected yet.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.pop(context);
-            },
-            child: const Text('OK'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Checkout'),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(18),
-        children: [
-          const Text(
-            'Delivery Details',
-            style: TextStyle(
-              fontSize: 21,
-              fontWeight: FontWeight.bold,
-              color: deepBrown,
-            ),
-          ),
-          const SizedBox(height: 18),
-          TextField(
-            controller: nameController,
-            decoration: const InputDecoration(
-              labelText: 'Full Name',
-              border: OutlineInputBorder(),
-            ),
-          ),
-          const SizedBox(height: 14),
-          TextField(
-            controller: phoneController,
-            keyboardType: TextInputType.phone,
-            decoration: const InputDecoration(
-              labelText: 'Mobile Number',
-              border: OutlineInputBorder(),
-            ),
-          ),
-          const SizedBox(height: 14),
-          TextField(
-            controller: addressController,
-            maxLines: 3,
-            decoration: const InputDecoration(
-              labelText: 'Full Address',
-              border: OutlineInputBorder(),
-            ),
-          ),
-          const SizedBox(height: 25),
-          Card(
-            color: Colors.white,
-            child: ListTile(
-              title: const Text('Total Amount'),
-              trailing: Text(
-                '₹${widget.total}',
-                style: const TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                  color: deepBrown,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 20),
-          SizedBox(
-            height: 50,
-            child: ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: saffron,
-                foregroundColor: Colors.white,
-              ),
-              onPressed: placeOrder,
-              child: const Text('Continue - Cash on Delivery'),
-            ),
-          ),
-          const SizedBox(height: 12),
-          const Text(
-            'Note: Checkout is currently a demo. Real orders are not connected.',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: Colors.grey),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// SELLER DASHBOARD
-class SellerDashboardPage extends StatelessWidget {
-  final ValueChanged<Product> onSave;
-
-  const SellerDashboardPage({
-    super.key,
-    required this.onSave,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Seller Dashboard'),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: deepBrown,
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: const Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Welcome Seller!',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                SizedBox(height: 8),
-                Text(
-                  'Manage your products on DhoopKart.',
-                  style: TextStyle(color: Colors.white70),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 20),
-          Row(
+          return Column(
             children: [
               Expanded(
-                child: MetricCard(
-                  title: 'Products',
-                  value: '${products.length}',
-                  icon: Icons.inventory_2,
+                child: ListView.builder(
+                  padding: const EdgeInsets.all(12),
+                  itemCount: items.length,
+                  itemBuilder: (context, index) {
+                    final item = items[index];
+
+                    return Card(
+                      color: Colors.white,
+                      child: ListTile(
+                        leading: item.productImage.isNotEmpty
+                            ? Image.network(
+                                item.productImage,
+                                width: 50,
+                                height: 50,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) =>
+                                    const Icon(Icons.shopping_bag),
+                              )
+                            : const Icon(Icons.shopping_bag, size: 35),
+                        title: Text(item.productName),
+                        subtitle: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('₹${item.price.toStringAsFixed(2)}'),
+                            Row(
+                              children: [
+                                IconButton(
+                                  onPressed: () {
+                                    cartService.decreaseQuantity(
+                                      userId: user.uid,
+                                      productId: item.productId,
+                                    );
+                                  },
+                                  icon: const Icon(Icons.remove_circle_outline),
+                                ),
+                                Text('${item.quantity}'),
+                                IconButton(
+                                  onPressed: () {
+                                    cartService.increaseQuantity(
+                                      userId: user.uid,
+                                      productId: item.productId,
+                                    );
+                                  },
+                                  icon: const Icon(Icons.add_circle_outline),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                        trailing: IconButton(
+                          icon: const Icon(
+                            Icons.delete_outline,
+                            color: Colors.red,
+                          ),
+                          onPressed: () {
+                            cartService.removeFromCart(
+                              userId: user.uid,
+                              productId: item.productId,
+                            );
+                          },
+                        ),
+                      ),
+                    );
+                  },
                 ),
               ),
-              const SizedBox(width: 12),
-              const Expanded(
-                child: MetricCard(
-                  title: 'Orders',
-                  value: '0',
-                  icon: Icons.shopping_bag,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 22),
-          SizedBox(
-            height: 52,
-            child: ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: saffron,
-                foregroundColor: Colors.white,
-              ),
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => ProductUploadForm(
-                      onSave: onSave,
+              Container(
+                padding: const EdgeInsets.all(18),
+                color: Colors.white,
+                child: Column(
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text('Total Amount'),
+                        Text(
+                          '₹${total.toStringAsFixed(2)}',
+                          style: const TextStyle(
+                            fontSize: 21,
+                            fontWeight: FontWeight.bold,
+                            color: deepBrown,
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                );
-              },
-              icon: const Icon(Icons.add),
-              label: const Text('Upload New Product'),
-            ),
-          ),
-          const SizedBox(height: 20),
-          const SectionTitle(title: 'Your Products'),
-          const SizedBox(height: 10),
-          ...products.map(
-            (product) => Card(
-              color: Colors.white,
-              child: ListTile(
-                leading: Text(
-                  product.emoji,
-                  style: const TextStyle(fontSize: 28),
-                ),
-                title: Text(product.name),
-                subtitle: Text(product.category),
-                trailing: Text(
-                  '₹${product.price}',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                  ),
+                    const SizedBox(height: 14),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: saffron,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.all(15),
+                        ),
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const CheckoutScreen(),
+                            ),
+                          );
+                        },
+                        child: const Text('Proceed to Checkout'),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// PRODUCT UPLOAD FORM
-class ProductUploadForm extends StatefulWidget {
-  final ValueChanged<Product> onSave;
-
-  const ProductUploadForm({
-    super.key,
-    required this.onSave,
-  });
-
-  @override
-  State<ProductUploadForm> createState() => _ProductUploadFormState();
-}
-
-class _ProductUploadFormState extends State<ProductUploadForm> {
-  final nameController = TextEditingController();
-  final priceController = TextEditingController();
-  final descriptionController = TextEditingController();
-
-  String category = 'Dhoop';
-  String emoji = '🪔';
-
-  @override
-  void dispose() {
-    nameController.dispose();
-    priceController.dispose();
-    descriptionController.dispose();
-    super.dispose();
-  }
-
-  void saveProduct() {
-    final name = nameController.text.trim();
-    final price = int.tryParse(priceController.text.trim());
-
-    if (name.isEmpty || price == null || price <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Enter a valid product name and price'),
-        ),
-      );
-      return;
-    }
-
-    final product = Product(
-      name: name,
-      price: price,
-      emoji: emoji,
-      category: category,
-      description: descriptionController.text.trim(),
-    );
-
-    widget.onSave(product);
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Product added to demo catalogue'),
-      ),
-    );
-
-    Navigator.pop(context);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Upload Product'),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(18),
-        children: [
-          const Text(
-            'Product Information',
-            style: TextStyle(
-              fontSize: 21,
-              fontWeight: FontWeight.bold,
-              color: deepBrown,
-            ),
-          ),
-          const SizedBox(height: 20),
-          TextField(
-            controller: nameController,
-            decoration: const InputDecoration(
-              labelText: 'Product Name',
-              hintText: 'Example: Premium Chandan Dhoop',
-              border: OutlineInputBorder(),
-            ),
-          ),
-          const SizedBox(height: 15),
-          TextField(
-            controller: priceController,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(
-              labelText: 'Price (₹)',
-              border: OutlineInputBorder(),
-            ),
-          ),
-          const SizedBox(height: 15),
-          DropdownButtonFormField<String>(
-            value: category,
-            decoration: const InputDecoration(
-              labelText: 'Category',
-              border: OutlineInputBorder(),
-            ),
-            items: const [
-              DropdownMenuItem(
-                value: 'Dhoop',
-                child: Text('Dhoop'),
-              ),
-              DropdownMenuItem(
-                value: 'Agarbatti',
-                child: Text('Agarbatti'),
-              ),
-              DropdownMenuItem(
-                value: 'Puja Items',
-                child: Text('Puja Items'),
-              ),
-              DropdownMenuItem(
-                value: 'Combo',
-                child: Text('Combo'),
-              ),
             ],
-            onChanged: (value) {
-              if (value != null) {
-                setState(() {
-                  category = value;
-                });
-              }
-            },
-          ),
-          const SizedBox(height: 15),
-          DropdownButtonFormField<String>(
-            value: emoji,
-            decoration: const InputDecoration(
-              labelText: 'Product Icon',
-              border: OutlineInputBorder(),
-            ),
-            items: const [
-              DropdownMenuItem(value: '🪔', child: Text('🪔 Diya')),
-              DropdownMenuItem(value: '🌹', child: Text('🌹 Rose')),
-              DropdownMenuItem(value: '🌿', child: Text('🌿 Leaves')),
-              DropdownMenuItem(value: '🙏', child: Text('🙏 Puja')),
-              DropdownMenuItem(value: '🎁', child: Text('🎁 Gift')),
-            ],
-            onChanged: (value) {
-              if (value != null) {
-                setState(() {
-                  emoji = value;
-                });
-              }
-            },
-          ),
-          const SizedBox(height: 15),
-          TextField(
-            controller: descriptionController,
-            maxLines: 3,
-            decoration: const InputDecoration(
-              labelText: 'Product Description',
-              border: OutlineInputBorder(),
-            ),
-          ),
-          const SizedBox(height: 25),
-          SizedBox(
-            height: 52,
-            child: ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: saffron,
-                foregroundColor: Colors.white,
-              ),
-              onPressed: saveProduct,
-              child: const Text('Save Product'),
-            ),
-          ),
-        ],
+          );
+        },
       ),
     );
   }
@@ -999,21 +711,14 @@ class _ProductUploadFormState extends State<ProductUploadForm> {
 
 // ACCOUNT PAGE
 class AccountPage extends StatelessWidget {
-  final VoidCallback onSeller;
-  final VoidCallback onAdmin;
-
-  const AccountPage({
-    super.key,
-    required this.onSeller,
-    required this.onAdmin,
-  });
+  const AccountPage({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final user = FirebaseAuth.instance.currentUser;
+
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('My Account'),
-      ),
+      appBar: AppBar(title: const Text('My Account')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -1023,9 +728,9 @@ class AccountPage extends StatelessWidget {
               color: lightBrown,
               borderRadius: BorderRadius.circular(18),
             ),
-            child: const Column(
+            child: Column(
               children: [
-                CircleAvatar(
+                const CircleAvatar(
                   radius: 38,
                   backgroundColor: saffron,
                   child: Icon(
@@ -1034,36 +739,54 @@ class AccountPage extends StatelessWidget {
                     color: Colors.white,
                   ),
                 ),
-                SizedBox(height: 12),
+                const SizedBox(height: 12),
                 Text(
-                  'Welcome to DhoopKart',
-                  style: TextStyle(
+                  user?.displayName ?? 'DhoopKart Customer',
+                  style: const TextStyle(
                     fontSize: 19,
                     fontWeight: FontWeight.bold,
                     color: deepBrown,
                   ),
                 ),
-                Text('Your shopping account'),
+                Text(user?.email ?? ''),
               ],
             ),
           ),
+
           const SizedBox(height: 20),
+
+          AccountItem(
+            icon: Icons.receipt_long,
+            title: 'My Orders',
+            subtitle: 'Track your orders',
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const MyOrdersScreen(),
+                ),
+              );
+            },
+          ),
+
           AccountItem(
             icon: Icons.storefront,
             title: 'Seller Dashboard',
-            subtitle: 'Manage and upload products',
-            onTap: onSeller,
+            subtitle: 'Register and manage your shop',
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const SellerDashboardScreen(),
+                ),
+              );
+            },
           ),
+
           AccountItem(
-            icon: Icons.admin_panel_settings,
-            title: 'Admin Panel',
-            subtitle: 'View app management options',
-            onTap: onAdmin,
-          ),
-          AccountItem(
-            icon: Icons.favorite,
-            title: 'Aayushri',
-            subtitle: 'Explore our special collection',
+            icon: Icons.spa_outlined,
+            title: 'AAYUSHRI',
+            subtitle: 'Explore our special dhoop collection',
             onTap: () {
               Navigator.push(
                 context,
@@ -1073,6 +796,37 @@ class AccountPage extends StatelessWidget {
               );
             },
           ),
+
+          // Admin option only appears for accounts with admin role.
+          if (user != null)
+            StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+              stream: FirebaseFirestore.instance
+                  .collection('users')
+                  .doc(user.uid)
+                  .snapshots(),
+              builder: (context, snapshot) {
+                final role = snapshot.data?.data()?['role'];
+
+                if (role != 'admin') {
+                  return const SizedBox.shrink();
+                }
+
+                return AccountItem(
+                  icon: Icons.admin_panel_settings,
+                  title: 'Admin Dashboard',
+                  subtitle: 'Manage DhoopKart',
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const AdminDashboardScreen(),
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+
           AccountItem(
             icon: Icons.info_outline,
             title: 'About DhoopKart',
@@ -1082,8 +836,17 @@ class AccountPage extends StatelessWidget {
                 context: context,
                 applicationName: 'DhoopKart',
                 applicationVersion: '1.0.0',
-                applicationLegalese: 'DhoopKart Demo App',
+                applicationLegalese: 'DhoopKart',
               );
+            },
+          ),
+
+          AccountItem(
+            icon: Icons.logout,
+            title: 'Logout',
+            subtitle: 'Sign out of your account',
+            onTap: () async {
+              await FirebaseAuth.instance.signOut();
             },
           ),
         ],
@@ -1100,15 +863,17 @@ class AayushriPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Aayushri Collection'),
+        title: const Text('AAYUSHRI'),
       ),
       body: ListView(
-        padding: const EdgeInsets.all(18),
+        padding: const EdgeInsets.all(16),
         children: [
           Container(
             padding: const EdgeInsets.all(25),
             decoration: BoxDecoration(
-              color: lightBrown,
+              gradient: const LinearGradient(
+                colors: [lightBrown, gold],
+              ),
               borderRadius: BorderRadius.circular(20),
             ),
             child: const Column(
@@ -1116,14 +881,23 @@ class AayushriPage extends StatelessWidget {
                 Text('🌸', style: TextStyle(fontSize: 55)),
                 SizedBox(height: 12),
                 Text(
-                  'Aayushri',
+                  'AAYUSHRI',
                   style: TextStyle(
-                    fontSize: 27,
+                    fontSize: 29,
                     fontWeight: FontWeight.bold,
                     color: deepBrown,
                   ),
                 ),
                 SizedBox(height: 8),
+                Text(
+                  'Affordable Premium Dhoop',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: deepBrown,
+                  ),
+                ),
+                SizedBox(height: 10),
                 Text(
                   'A special collection for your spiritual moments.',
                   textAlign: TextAlign.center,
@@ -1131,88 +905,91 @@ class AayushriPage extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: 20),
-          const SectionTitle(title: 'Featured Products'),
-          const SizedBox(height: 10),
-          ...products.map(
-            (product) => Card(
-              color: Colors.white,
-              child: ListTile(
-                leading: Text(
-                  product.emoji,
-                  style: const TextStyle(fontSize: 30),
+
+          const SizedBox(height: 24),
+
+          const SectionTitle(title: 'Aayushri Products'),
+          const SizedBox(height: 12),
+
+          StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+            stream: FirebaseFirestore.instance
+                .collection('products')
+                .where('brand', isEqualTo: 'Aayushri')
+                .where('status', isEqualTo: 'approved')
+                .where('isActive', isEqualTo: true)
+                .snapshots(),
+            builder: (context, snapshot) {
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const Center(
+                  child: CircularProgressIndicator(),
+                );
+              }
+
+              if (snapshot.hasError) {
+                return const Center(
+                  child: Text('Unable to load Aayushri products.'),
+                );
+              }
+
+              final products = (snapshot.data?.docs ?? [])
+                  .map((doc) {
+                    return ProductModel.fromMap({
+                      ...doc.data(),
+                      'productId': doc.id,
+                    });
+                  })
+                  .toList();
+
+              if (products.isEmpty) {
+                return const Card(
+                  child: Padding(
+                    padding: EdgeInsets.all(20),
+                    child: Column(
+                      children: [
+                        Icon(
+                          Icons.spa_outlined,
+                          size: 45,
+                          color: saffron,
+                        ),
+                        SizedBox(height: 10),
+                        Text(
+                          'Aayushri products are coming soon.',
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }
+
+              return GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: products.length,
+                gridDelegate:
+                    const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 2,
+                  mainAxisSpacing: 12,
+                  crossAxisSpacing: 12,
+                  childAspectRatio: .68,
                 ),
-                title: Text(product.name),
-                subtitle: Text(product.description),
-                trailing: Text('₹${product.price}'),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ADMIN PAGE
-class AdminPage extends StatelessWidget {
-  const AdminPage({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Admin Panel'),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          const MetricCard(
-            title: 'Total Products',
-            value: 'Demo',
-            icon: Icons.inventory,
-          ),
-          const SizedBox(height: 12),
-          MetricCard(
-            title: 'Catalogue Items',
-            value: '${products.length}',
-            icon: Icons.shopping_bag,
-          ),
-          const SizedBox(height: 20),
-          const Text(
-            'Admin Features',
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-              color: deepBrown,
-            ),
-          ),
-          const SizedBox(height: 10),
-          const Card(
-            child: ListTile(
-              leading: Icon(Icons.people),
-              title: Text('User Management'),
-              subtitle: Text('Coming soon'),
-            ),
-          ),
-          const Card(
-            child: ListTile(
-              leading: Icon(Icons.receipt_long),
-              title: Text('Order Management'),
-              subtitle: Text('Coming soon'),
-            ),
-          ),
-          const Card(
-            child: ListTile(
-              leading: Icon(Icons.settings),
-              title: Text('App Settings'),
-              subtitle: Text('Coming soon'),
-            ),
-          ),
-          const SizedBox(height: 12),
-          const Text(
-            'Note: Admin features are demo placeholders. Login and permissions are not connected.',
-            style: TextStyle(color: Colors.grey),
+                itemBuilder: (context, index) {
+                  return ProductCard(
+                    product: products[index],
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => ProductDetailsScreen(
+                            product: products[index],
+                          ),
+                        ),
+                      );
+                    },
+                  );
+                },
+              );
+            },
           ),
         ],
       ),
@@ -1222,13 +999,13 @@ class AdminPage extends StatelessWidget {
 
 // PRODUCT CARD
 class ProductCard extends StatelessWidget {
-  final Product product;
-  final VoidCallback onAdd;
+  final ProductModel product;
+  final VoidCallback onTap;
 
   const ProductCard({
     super.key,
     required this.product,
-    required this.onAdd,
+    required this.onTap,
   });
 
   @override
@@ -1240,66 +1017,71 @@ class ProductCard extends StatelessWidget {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(
-            child: Container(
-              color: lightBrown,
-              alignment: Alignment.center,
+      child: InkWell(
+        onTap: onTap,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: product.imageUrl.isNotEmpty
+                  ? Image.network(
+                      product.imageUrl,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) {
+                        return const ColoredBox(
+                          color: lightBrown,
+                          child: Icon(
+                            Icons.image_not_supported_outlined,
+                            size: 45,
+                            color: deepBrown,
+                          ),
+                        );
+                      },
+                    )
+                  : const ColoredBox(
+                      color: lightBrown,
+                      child: Icon(
+                        Icons.spa_outlined,
+                        size: 55,
+                        color: deepBrown,
+                      ),
+                    ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 9, 10, 2),
               child: Text(
-                product.emoji,
-                style: const TextStyle(fontSize: 58),
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(10, 9, 10, 2),
-            child: Text(
-              product.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontWeight: FontWeight.bold,
-                color: deepBrown,
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: Text(
-              product.category,
-              style: const TextStyle(
-                fontSize: 12,
-                color: Colors.grey,
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(10, 4, 10, 8),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  '₹${product.price}',
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: deepBrown,
-                  ),
+                product.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: deepBrown,
                 ),
-                IconButton.filled(
-                  onPressed: onAdd,
-                  icon: const Icon(Icons.add_shopping_cart, size: 18),
-                  style: IconButton.styleFrom(
-                    backgroundColor: saffron,
-                    foregroundColor: Colors.white,
-                  ),
-                ),
-              ],
+              ),
             ),
-          ),
-        ],
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Text(
+                product.category,
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: Colors.grey,
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 5, 10, 10),
+              child: Text(
+                '₹${product.price.toStringAsFixed(2)}',
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.bold,
+                  color: deepBrown,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1307,40 +1089,65 @@ class ProductCard extends StatelessWidget {
 
 // CATEGORY TILE
 class CategoryTile extends StatelessWidget {
-  final String emoji;
   final String title;
+  final VoidCallback onTap;
 
   const CategoryTile({
     super.key,
-    required this.emoji,
     required this.title,
+    required this.onTap,
   });
+
+  IconData get categoryIcon {
+    switch (title) {
+      case 'Dhoop':
+        return Icons.local_fire_department;
+      case 'Agarbatti':
+        return Icons.spa;
+      case 'Puja Items':
+        return Icons.temple_hindu;
+      case 'Havan Samagri':
+        return Icons.auto_awesome;
+      case 'Camphor':
+        return Icons.flare;
+      default:
+        return Icons.category;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 92,
-      margin: const EdgeInsets.only(right: 10),
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(15),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(emoji, style: const TextStyle(fontSize: 29)),
-          const SizedBox(height: 7),
-          Text(
-            title,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: deepBrown,
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(15),
+      child: Container(
+        width: 100,
+        margin: const EdgeInsets.only(right: 10),
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(15),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              categoryIcon,
+              color: saffron,
+              size: 30,
             ),
-          ),
-        ],
+            const SizedBox(height: 7),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: deepBrown,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1363,48 +1170,6 @@ class SectionTitle extends StatelessWidget {
         fontSize: 19,
         fontWeight: FontWeight.bold,
         color: deepBrown,
-      ),
-    );
-  }
-}
-
-// METRIC CARD
-class MetricCard extends StatelessWidget {
-  final String title;
-  final String value;
-  final IconData icon;
-
-  const MetricCard({
-    super.key,
-    required this.title,
-    required this.value,
-    required this.icon,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      color: Colors.white,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          children: [
-            Icon(icon, color: saffron, size: 30),
-            const SizedBox(height: 8),
-            Text(
-              value,
-              style: const TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.bold,
-                color: deepBrown,
-              ),
-            ),
-            Text(
-              title,
-              style: const TextStyle(color: Colors.grey),
-            ),
-          ],
-        ),
       ),
     );
   }
