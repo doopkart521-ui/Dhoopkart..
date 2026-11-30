@@ -8,11 +8,14 @@ class AdminSellersScreen extends StatefulWidget {
   const AdminSellersScreen({super.key});
 
   @override
-  State<AdminSellersScreen> createState() => _AdminSellersScreenState();
+  State<AdminSellersScreen> createState() =>
+      _AdminSellersScreenState();
 }
 
 class _AdminSellersScreenState extends State<AdminSellersScreen> {
-  late Future<List<SellerModel>> pendingSellers;
+  final SellerService _sellerService = SellerService();
+
+  late Stream<List<SellerModel>> pendingSellers;
 
   @override
   void initState() {
@@ -21,12 +24,18 @@ class _AdminSellersScreenState extends State<AdminSellersScreen> {
   }
 
   void loadSellers() {
-    pendingSellers = SellerService().getPendingSellers();
+    pendingSellers = _sellerService.getPendingSellers();
   }
 
   Future<void> refreshSellers() async {
-    setState(loadSellers);
-    await pendingSellers;
+    setState(() {
+      loadSellers();
+    });
+
+    // StreamBuilder automatically receives the new stream.
+    await Future<void>.delayed(
+      const Duration(milliseconds: 300),
+    );
   }
 
   void showSellerDetails(SellerModel seller) {
@@ -134,7 +143,9 @@ class _AdminSellersScreenState extends State<AdminSellersScreen> {
                       ),
                       Text(
                         seller.ownerName,
-                        style: const TextStyle(color: Colors.grey),
+                        style: const TextStyle(
+                          color: Colors.grey,
+                        ),
                       ),
                     ],
                   ),
@@ -188,10 +199,11 @@ class _AdminSellersScreenState extends State<AdminSellersScreen> {
           ),
         ],
       ),
-      body: FutureBuilder<List<SellerModel>>(
-        future: pendingSellers,
+      body: StreamBuilder<List<SellerModel>>(
+        stream: pendingSellers,
         builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
+          if (snapshot.connectionState ==
+              ConnectionState.waiting) {
             return const Center(
               child: CircularProgressIndicator(),
             );
@@ -215,6 +227,7 @@ class _AdminSellersScreenState extends State<AdminSellersScreen> {
             return RefreshIndicator(
               onRefresh: refreshSellers,
               child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
                 children: const [
                   SizedBox(height: 150),
                   Icon(
@@ -237,6 +250,7 @@ class _AdminSellersScreenState extends State<AdminSellersScreen> {
           return RefreshIndicator(
             onRefresh: refreshSellers,
             child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.all(16),
               children: [
                 Text(
