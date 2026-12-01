@@ -1,4 +1,6 @@
 
+import 'package:cloud_firestore/cloud_firestore.dart';
+
 class UserModel {
   final String uid;
   final String name;
@@ -20,7 +22,6 @@ class UserModel {
     DateTime? createdAt,
   }) : createdAt = createdAt ?? DateTime.now();
 
-  // Convert UserModel into Firestore Map
   Map<String, dynamic> toMap() {
     return {
       'uid': uid,
@@ -30,12 +31,13 @@ class UserModel {
       'phone': phone,
       'address': address,
       'isActive': isActive,
-      'createdAt': createdAt,
+      'createdAt': Timestamp.fromDate(createdAt),
     };
   }
 
-  // Create UserModel from Firestore Map
   factory UserModel.fromMap(Map<String, dynamic> map) {
+    final date = map['createdAt'];
+
     return UserModel(
       uid: map['uid']?.toString() ?? '',
       name: map['name']?.toString() ?? '',
@@ -44,9 +46,11 @@ class UserModel {
       phone: map['phone']?.toString() ?? '',
       address: map['address']?.toString() ?? '',
       isActive: map['isActive'] as bool? ?? true,
-      createdAt: map['createdAt'] is DateTime
-          ? map['createdAt'] as DateTime
-          : DateTime.now(),
+      createdAt: date is Timestamp
+          ? date.toDate()
+          : date is DateTime
+              ? date
+              : DateTime.now(),
     );
   }
 
