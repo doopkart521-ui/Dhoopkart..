@@ -28,10 +28,12 @@ class ProductService {
 
     if (!doc.exists || doc.data() == null) return null;
 
+    final data = doc.data()!;
+
     return ProductModel.fromMap({
-      ...doc.data()!,
+      ...data,
       'productId': doc.id,
-      'createdAt': _readDate(doc.data()!['createdAt']),
+      'createdAt': _readDate(data['createdAt']),
     });
   }
 
@@ -41,17 +43,7 @@ class ProductService {
         .where('status', isEqualTo: 'approved')
         .where('isActive', isEqualTo: true)
         .snapshots()
-        .map((snapshot) {
-      return snapshot.docs.map((doc) {
-        final data = doc.data();
-
-        return ProductModel.fromMap({
-          ...data,
-          'productId': doc.id,
-          'createdAt': _readDate(data['createdAt']),
-        });
-      }).toList();
-    });
+        .map(_mapProducts);
   }
 
   // Get products by category
@@ -61,17 +53,7 @@ class ProductService {
         .where('status', isEqualTo: 'approved')
         .where('isActive', isEqualTo: true)
         .snapshots()
-        .map((snapshot) {
-      return snapshot.docs.map((doc) {
-        final data = doc.data();
-
-        return ProductModel.fromMap({
-          ...data,
-          'productId': doc.id,
-          'createdAt': _readDate(data['createdAt']),
-        });
-      }).toList();
-    });
+        .map(_mapProducts);
   }
 
   // Search approved products
@@ -85,16 +67,7 @@ class ProductService {
         .where('isActive', isEqualTo: true)
         .get();
 
-    return snapshot.docs
-        .map((doc) {
-          final data = doc.data();
-
-          return ProductModel.fromMap({
-            ...data,
-            'productId': doc.id,
-            'createdAt': _readDate(data['createdAt']),
-          });
-        })
+    return _mapProducts(snapshot)
         .where((product) =>
             product.name.toLowerCase().contains(search) ||
             product.category.toLowerCase().contains(search))
@@ -106,20 +79,10 @@ class ProductService {
     return _products
         .where('sellerId', isEqualTo: sellerId)
         .snapshots()
-        .map((snapshot) {
-      return snapshot.docs.map((doc) {
-        final data = doc.data();
-
-        return ProductModel.fromMap({
-          ...data,
-          'productId': doc.id,
-          'createdAt': _readDate(data['createdAt']),
-        });
-      }).toList();
-    });
+        .map(_mapProducts);
   }
 
-  // Update product details
+  // Update product details (existing method)
   Future<void> updateProduct(
     String productId,
     Map<String, dynamic> updates,
@@ -138,6 +101,48 @@ class ProductService {
     }
 
     await _products.doc(productId).update(updates);
+  }
+
+  // Seller: safely update own product price, stock and active status
+  Future<void> updateSellerProduct({
+    required String productId,
+    required String sellerId,
+    double? price,
+    int? stock,
+    bool? isActive,
+  }) async {
+    if (price == null && stock == null && isActive == null) {
+      throw ArgumentError('No changes provided.');
+    }
+
+    if (price != null && price < 0) {
+      throw ArgumentError('Price cannot be negative.');
+    }
+
+    if (stock != null && stock < 0) {
+      throw ArgumentError('Stock cannot be negative.');
+    }
+
+    final docRef = _products.doc(productId);
+    final snapshot = await docRef.get();
+
+    if (!snapshot.exists) {
+      throw Exception('Product not found.');
+    }
+
+    final data = snapshot.data();
+
+    if (data == null || data['sellerId'] != sellerId) {
+      throw Exception('You cannot update this product.');
+    }
+
+    final updates = <String, dynamic>{};
+
+    if (price != null) updates['price'] = price;
+    if (stock != null) updates['stock'] = stock;
+    if (isActive != null) updates['isActive'] = isActive;
+
+    await docRef.update(updates);
   }
 
   // Admin: approve product
@@ -166,6 +171,20 @@ class ProductService {
   // Delete product
   Future<void> deleteProduct(String productId) async {
     await _products.doc(productId).delete();
+  }
+
+  List<ProductModel> _mapProducts(
+    QuerySnapshot<Map<String, dynamic>> snapshot,
+  ) {
+    return snapshot.docs.map((doc) {
+      final data = doc.data();
+
+      return ProductModel.fromMap({
+        ...data,
+        'productId': doc.id,
+        'createdAt': _readDate(data['createdAt']),
+      });
+    }).toList();
   }
 
   DateTime _readDate(dynamic value) {
