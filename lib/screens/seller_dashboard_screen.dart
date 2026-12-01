@@ -4,10 +4,12 @@ import 'package:firebase_auth/firebase_auth.dart';
 
 import '../models/seller_model.dart';
 import '../services/seller_service.dart';
+
 import 'seller_register_screen.dart';
 import 'seller_status_screen.dart';
 import 'product_upload_screen.dart';
 import 'my_products_screen.dart';
+import 'seller_orders_screen.dart';
 
 class SellerDashboardScreen extends StatelessWidget {
   const SellerDashboardScreen({super.key});
@@ -30,13 +32,18 @@ class SellerDashboardScreen extends StatelessWidget {
       body: StreamBuilder<SellerModel?>(
         stream: SellerService().streamSeller(user.uid),
         builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
+          if (snapshot.connectionState ==
+              ConnectionState.waiting) {
+            return const Center(
+              child: CircularProgressIndicator(),
+            );
           }
 
           if (snapshot.hasError) {
             return const Center(
-              child: Text('Unable to load seller dashboard.'),
+              child: Text(
+                'Unable to load seller dashboard.',
+              ),
             );
           }
 
@@ -47,20 +54,25 @@ class SellerDashboardScreen extends StatelessWidget {
           }
 
           final status = seller.status.toLowerCase();
-          final isApproved = status == 'approved' && seller.isActive;
+          final isApproved =
+              status == 'approved' && seller.isActive;
 
           return SingleChildScrollView(
             padding: const EdgeInsets.all(18),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              crossAxisAlignment:
+                  CrossAxisAlignment.stretch,
               children: [
                 const SizedBox(height: 10),
+
                 const Icon(
                   Icons.storefront,
                   size: 75,
                   color: Color(0xFFFF9800),
                 ),
+
                 const SizedBox(height: 12),
+
                 Text(
                   seller.shopName,
                   textAlign: TextAlign.center,
@@ -69,11 +81,13 @@ class SellerDashboardScreen extends StatelessWidget {
                     fontWeight: FontWeight.bold,
                   ),
                 ),
+
                 const SizedBox(height: 20),
 
                 _statusCard(status, seller.isActive),
 
                 const SizedBox(height: 25),
+
                 const Text(
                   'Seller Controls',
                   style: TextStyle(
@@ -81,18 +95,22 @@ class SellerDashboardScreen extends StatelessWidget {
                     fontWeight: FontWeight.bold,
                   ),
                 ),
+
                 const SizedBox(height: 15),
 
+                // Application Status
                 _dashboardTile(
                   context,
                   icon: Icons.assignment,
                   title: 'Application Status',
-                  subtitle: 'Check your seller application',
+                  subtitle:
+                      'Check your seller application',
                   onTap: () {
                     Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (_) => const SellerStatusScreen(),
+                        builder: (_) =>
+                            const SellerStatusScreen(),
                       ),
                     );
                   },
@@ -100,6 +118,7 @@ class SellerDashboardScreen extends StatelessWidget {
 
                 const SizedBox(height: 12),
 
+                // Upload Product
                 _dashboardTile(
                   context,
                   icon: Icons.add_box,
@@ -112,7 +131,8 @@ class SellerDashboardScreen extends StatelessWidget {
                     Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (_) => const ProductUploadScreen(),
+                        builder: (_) =>
+                            const ProductUploadScreen(),
                       ),
                     );
                   },
@@ -120,6 +140,7 @@ class SellerDashboardScreen extends StatelessWidget {
 
                 const SizedBox(height: 12),
 
+                // My Products
                 _dashboardTile(
                   context,
                   icon: Icons.inventory_2,
@@ -132,7 +153,8 @@ class SellerDashboardScreen extends StatelessWidget {
                     Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (_) => const MyProductsScreen(),
+                        builder: (_) =>
+                            const MyProductsScreen(),
                       ),
                     );
                   },
@@ -140,18 +162,21 @@ class SellerDashboardScreen extends StatelessWidget {
 
                 const SizedBox(height: 12),
 
+                // Seller Orders
                 _dashboardTile(
                   context,
                   icon: Icons.receipt_long,
                   title: 'Seller Orders',
-                  subtitle: 'Order management will be added next',
+                  subtitle: isApproved
+                      ? 'View and manage customer orders'
+                      : 'Available after seller approval',
                   enabled: isApproved,
                   onTap: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'Seller Orders section is coming next.',
-                        ),
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) =>
+                            const SellerOrdersScreen(),
                       ),
                     );
                   },
@@ -176,7 +201,9 @@ class SellerDashboardScreen extends StatelessWidget {
               size: 70,
               color: Colors.orange,
             ),
+
             const SizedBox(height: 15),
+
             const Text(
               'Become a DhoopKart Seller',
               style: TextStyle(
@@ -185,18 +212,23 @@ class SellerDashboardScreen extends StatelessWidget {
               ),
               textAlign: TextAlign.center,
             ),
+
             const SizedBox(height: 10),
+
             const Text(
               'Submit your shop details to start your seller application.',
               textAlign: TextAlign.center,
             ),
+
             const SizedBox(height: 20),
+
             ElevatedButton(
               onPressed: () {
                 Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (_) => const SellerRegisterScreen(),
+                    builder: (_) =>
+                        const SellerRegisterScreen(),
                   ),
                 );
               },
@@ -220,7 +252,8 @@ class SellerDashboardScreen extends StatelessWidget {
       message = 'Your application has been rejected.';
     } else if (status == 'approved' && !isActive) {
       color = Colors.red;
-      message = 'Your seller account is currently suspended.';
+      message =
+          'Your seller account is currently suspended.';
     } else {
       color = Colors.orange;
       message = 'Waiting for Admin approval.';
@@ -238,7 +271,9 @@ class SellerDashboardScreen extends StatelessWidget {
                 fontWeight: FontWeight.bold,
               ),
             ),
+
             const SizedBox(height: 12),
+
             Text(
               status.toUpperCase(),
               style: TextStyle(
@@ -247,7 +282,9 @@ class SellerDashboardScreen extends StatelessWidget {
                 fontWeight: FontWeight.bold,
               ),
             ),
+
             const SizedBox(height: 8),
+
             Text(
               message,
               textAlign: TextAlign.center,
@@ -276,7 +313,9 @@ class SellerDashboardScreen extends StatelessWidget {
         ),
         title: Text(
           title,
-          style: const TextStyle(fontWeight: FontWeight.bold),
+          style: const TextStyle(
+            fontWeight: FontWeight.bold,
+          ),
         ),
         subtitle: Text(subtitle),
         trailing: const Icon(
