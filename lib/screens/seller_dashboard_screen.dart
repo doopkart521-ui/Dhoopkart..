@@ -7,6 +7,7 @@ import '../services/seller_service.dart';
 import 'seller_register_screen.dart';
 import 'seller_status_screen.dart';
 import 'product_upload_screen.dart';
+import 'my_products_screen.dart';
 
 class SellerDashboardScreen extends StatelessWidget {
   const SellerDashboardScreen({super.key});
@@ -54,15 +55,12 @@ class SellerDashboardScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const SizedBox(height: 10),
-
                 const Icon(
                   Icons.storefront,
                   size: 75,
                   color: Color(0xFFFF9800),
                 ),
-
                 const SizedBox(height: 12),
-
                 Text(
                   seller.shopName,
                   textAlign: TextAlign.center,
@@ -71,13 +69,11 @@ class SellerDashboardScreen extends StatelessWidget {
                     fontWeight: FontWeight.bold,
                   ),
                 ),
-
                 const SizedBox(height: 20),
 
                 _statusCard(status, seller.isActive),
 
                 const SizedBox(height: 25),
-
                 const Text(
                   'Seller Controls',
                   style: TextStyle(
@@ -85,7 +81,6 @@ class SellerDashboardScreen extends StatelessWidget {
                     fontWeight: FontWeight.bold,
                   ),
                 ),
-
                 const SizedBox(height: 15),
 
                 _dashboardTile(
@@ -129,12 +124,15 @@ class SellerDashboardScreen extends StatelessWidget {
                   context,
                   icon: Icons.inventory_2,
                   title: 'My Products',
-                  subtitle: 'Manage your uploaded products',
+                  subtitle: isApproved
+                      ? 'Manage products, price and stock'
+                      : 'Available after seller approval',
                   enabled: isApproved,
                   onTap: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('My Products section is coming next.'),
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const MyProductsScreen(),
                       ),
                     );
                   },
@@ -146,12 +144,14 @@ class SellerDashboardScreen extends StatelessWidget {
                   context,
                   icon: Icons.receipt_long,
                   title: 'Seller Orders',
-                  subtitle: 'View and manage customer orders',
+                  subtitle: 'Order management will be added next',
                   enabled: isApproved,
                   onTap: () {
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
-                        content: Text('Seller Orders section is coming next.'),
+                        content: Text(
+                          'Seller Orders section is coming next.',
+                        ),
                       ),
                     );
                   },
@@ -279,7 +279,10 @@ class SellerDashboardScreen extends StatelessWidget {
           style: const TextStyle(fontWeight: FontWeight.bold),
         ),
         subtitle: Text(subtitle),
-        trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+        trailing: const Icon(
+          Icons.arrow_forward_ios,
+          size: 16,
+        ),
         onTap: enabled ? onTap : null,
       ),
     );
