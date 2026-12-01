@@ -1,5 +1,4 @@
 
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
@@ -98,14 +97,17 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           );
         }
 
-        if (cartItem.quantity <= 0 || product.stock < cartItem.quantity) {
+        if (cartItem.quantity <= 0 ||
+            product.stock < cartItem.quantity) {
           throw Exception(
             'Insufficient stock for ${product.name}.',
           );
         }
 
         if (product.sellerId.isEmpty) {
-          throw Exception('Seller information missing for ${product.name}.');
+          throw Exception(
+            'Seller information missing for ${product.name}.',
+          );
         }
 
         final itemTotal = product.price * cartItem.quantity;
@@ -140,36 +142,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         orderStatus: 'placed',
       );
 
-      // Create the order with seller IDs for Seller Orders.
-      final orderId = await FirebaseFirestore.instance
-          .collection('orders')
-          .doc()
-          .id;
-
-      final orderWithId = OrderModel(
-        orderId: orderId,
-        userId: order.userId,
-        customerName: order.customerName,
-        customerPhone: order.customerPhone,
-        deliveryAddress: order.deliveryAddress,
-        items: order.items,
-        subtotal: order.subtotal,
-        deliveryCharge: order.deliveryCharge,
-        totalAmount: order.totalAmount,
-        paymentMethod: order.paymentMethod,
-        paymentStatus: order.paymentStatus,
-        orderStatus: order.orderStatus,
+      // Save order with Seller IDs and individual seller statuses.
+      await _orderService.createOrder(
+        order,
+        sellerIds: sellerIds.toList(),
       );
-
-      await FirebaseFirestore.instance
-          .collection('orders')
-          .doc(orderId)
-          .set({
-        ...orderWithId.toMap(),
-        'sellerIds': sellerIds.toList(),
-        'createdAt': FieldValue.serverTimestamp(),
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
 
       await _cartService.clearCart(userId);
 
@@ -196,7 +173,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
       setState(() => _placingOrder = false);
 
-      _showMessage(e.toString().replaceFirst('Exception: ', ''));
+      _showMessage(
+        e.toString().replaceFirst('Exception: ', ''),
+      );
     }
   }
 
@@ -215,7 +194,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     if (userId == null) {
       return Scaffold(
         appBar: AppBar(title: const Text('Checkout')),
-        body: const Center(child: Text('Please login to continue.')),
+        body: const Center(
+          child: Text('Please login to continue.'),
+        ),
       );
     }
 
@@ -228,7 +209,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           : StreamBuilder<List<CartModel>>(
               stream: _cartService.getCartItems(userId),
               builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
+                if (snapshot.connectionState ==
+                    ConnectionState.waiting) {
                   return const Center(
                     child: CircularProgressIndicator(),
                   );
@@ -248,7 +230,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                   );
                 }
 
-                final total = _cartService.calculateTotal(cartItems);
+                final total =
+                    _cartService.calculateTotal(cartItems);
 
                 return Form(
                   key: _formKey,
@@ -271,7 +254,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                           border: OutlineInputBorder(),
                         ),
                         validator: (value) {
-                          if (value == null || value.trim().length < 2) {
+                          if (value == null ||
+                              value.trim().length < 2) {
                             return 'Enter your full name';
                           }
                           return null;
@@ -307,7 +291,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                           border: OutlineInputBorder(),
                         ),
                         validator: (value) {
-                          if (value == null || value.trim().length < 10) {
+                          if (value == null ||
+                              value.trim().length < 10) {
                             return 'Enter your complete address';
                           }
                           return null;
@@ -415,7 +400,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     );
   }
 
-  Widget _priceRow(String title, double amount, {bool bold = false}) {
+  Widget _priceRow(
+    String title,
+    double amount, {
+    bool bold = false,
+  }) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 5),
       child: Row(
@@ -424,14 +413,16 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           Text(
             title,
             style: TextStyle(
-              fontWeight: bold ? FontWeight.bold : FontWeight.normal,
+              fontWeight:
+                  bold ? FontWeight.bold : FontWeight.normal,
               fontSize: bold ? 17 : 15,
             ),
           ),
           Text(
             '₹${amount.toStringAsFixed(2)}',
             style: TextStyle(
-              fontWeight: bold ? FontWeight.bold : FontWeight.normal,
+              fontWeight:
+                  bold ? FontWeight.bold : FontWeight.normal,
               fontSize: bold ? 17 : 15,
             ),
           ),
