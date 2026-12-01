@@ -2,6 +2,9 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+import '../models/user_model.dart';
+import '../services/user_service.dart';
+
 class RegisterScreen extends StatefulWidget {
   final VoidCallback onRegisterSuccess;
 
@@ -17,17 +20,12 @@ class RegisterScreen extends StatefulWidget {
 class _RegisterScreenState extends State<RegisterScreen> {
   final _formKey = GlobalKey<FormState>();
 
-  final TextEditingController nameController =
-      TextEditingController();
+  final nameController = TextEditingController();
+  final emailController = TextEditingController();
+  final passwordController = TextEditingController();
+  final confirmPasswordController = TextEditingController();
 
-  final TextEditingController emailController =
-      TextEditingController();
-
-  final TextEditingController passwordController =
-      TextEditingController();
-
-  final TextEditingController confirmPasswordController =
-      TextEditingController();
+  final UserService _userService = UserService();
 
   bool isLoading = false;
   bool obscurePassword = true;
@@ -47,20 +45,41 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
     setState(() => isLoading = true);
 
+    UserCredential? credential;
+
     try {
-      final credential = await FirebaseAuth.instance
+      credential = await FirebaseAuth.instance
           .createUserWithEmailAndPassword(
         email: emailController.text.trim(),
         password: passwordController.text,
       );
 
-      await credential.user?.updateDisplayName(
-        nameController.text.trim(),
+      final user = credential.user;
+
+      if (user == null) {
+        throw Exception('User account create nahi hua.');
+      }
+
+      final name = nameController.text.trim();
+
+      await user.updateDisplayName(name);
+
+      final userModel = UserModel(
+        uid: user.uid,
+        name: name,
+        email: user.email ?? emailController.text.trim(),
+        role: 'customer',
+        phone: '',
+        address: '',
+        isActive: true,
       );
+
+      await _userService.createUser(userModel);
 
       if (!mounted) return;
 
       widget.onRegisterSuccess();
+
     } on FirebaseAuthException catch (e) {
       String message;
 
@@ -86,14 +105,26 @@ class _RegisterScreenState extends State<RegisterScreen> {
           SnackBar(content: Text(message)),
         );
       }
+
     } catch (e) {
+      // If Firestore profile creation fails, do not leave
+      // the newly created account signed in without a profile.
+      if (credential?.user != null) {
+        try {
+          await FirebaseAuth.instance.signOut();
+        } catch (_) {}
+      }
+
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Kuch galat ho gaya. Dobara try karo.'),
+            content: Text(
+              'Account bana, lekin profile save nahi hui. Rules check karne honge.',
+            ),
           ),
         );
       }
+
     } finally {
       if (mounted) {
         setState(() => isLoading = false);
@@ -101,10 +132,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     }
   }
 
-  InputDecoration inputDecoration(
-    String label,
-    IconData icon,
-  ) {
+  InputDecoration inputDecoration(String label, IconData icon) {
     return InputDecoration(
       labelText: label,
       prefixIcon: Icon(icon, color: const Color(0xFFFF8A00)),
