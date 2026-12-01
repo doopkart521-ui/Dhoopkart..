@@ -4,11 +4,13 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/order_model.dart';
 
 class OrderService {
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final FirebaseFirestore _firestore =
+      FirebaseFirestore.instance;
 
   CollectionReference<Map<String, dynamic>> get _orders =>
       _firestore.collection('orders');
 
+  // Create order with Seller IDs and individual statuses.
   Future<String> createOrder(
     OrderModel order, {
     List<String> sellerIds = const [],
@@ -35,6 +37,7 @@ class OrderService {
     return doc.id;
   }
 
+  // Get single order.
   Future<OrderModel?> getOrder(String orderId) async {
     final doc = await _orders.doc(orderId).get();
 
@@ -43,14 +46,18 @@ class OrderService {
     return _orderFromDocument(doc);
   }
 
+  // Customer orders.
   Stream<List<OrderModel>> getCustomerOrders(String userId) {
     return _orders
         .where('userId', isEqualTo: userId)
         .snapshots()
-        .map((snapshot) =>
-            snapshot.docs.map(_orderFromDocument).toList());
+        .map(
+          (snapshot) =>
+              snapshot.docs.map(_orderFromDocument).toList(),
+        );
   }
 
+  // All orders for Admin.
   Stream<List<OrderModel>> getAllOrders() {
     return _orders.snapshots().map(
           (snapshot) =>
@@ -58,15 +65,18 @@ class OrderService {
         );
   }
 
+  // Seller orders.
   Stream<List<OrderModel>> getSellerOrders(String sellerId) {
     return _orders
         .where('sellerIds', arrayContains: sellerId)
         .snapshots()
-        .map((snapshot) =>
-            snapshot.docs.map(_orderFromDocument).toList());
+        .map(
+          (snapshot) =>
+              snapshot.docs.map(_orderFromDocument).toList(),
+        );
   }
 
-  // Get the individual status for a seller in a multi-seller order.
+  // Get individual Seller order status.
   String getSellerOrderStatus(
     Map<String, dynamic> orderData,
     String sellerId,
@@ -80,7 +90,21 @@ class OrderService {
     return 'placed';
   }
 
-  // Update only this seller's part of an order.
+  // Stream individual Seller order status.
+  Stream<String> streamSellerOrderStatus(
+    String orderId,
+    String sellerId,
+  ) {
+    return _orders.doc(orderId).snapshots().map((snapshot) {
+      final data = snapshot.data();
+
+      if (data == null) return 'placed';
+
+      return getSellerOrderStatus(data, sellerId);
+    });
+  }
+
+  // Update only this Seller's order status.
   Future<void> updateSellerOrderStatus({
     required String orderId,
     required String sellerId,
@@ -114,10 +138,13 @@ class OrderService {
       );
 
       if (!sellerIds.contains(sellerId)) {
-        throw Exception('This order does not belong to your shop.');
+        throw Exception(
+          'This order does not belong to your shop.',
+        );
       }
 
       final rawStatuses = data['sellerOrderStatuses'];
+
       final statuses = rawStatuses is Map
           ? Map<String, dynamic>.from(rawStatuses)
           : <String, dynamic>{};
@@ -133,7 +160,9 @@ class OrderService {
       if (currentStatus == 'shipped' &&
           status != 'delivered' &&
           status != 'cancelled') {
-        throw Exception('A shipped order cannot move backwards.');
+        throw Exception(
+          'A shipped order cannot move backwards.',
+        );
       }
 
       statuses[sellerId] = status;
@@ -145,7 +174,7 @@ class OrderService {
     });
   }
 
-  // Existing admin/general status method.
+  // Existing general/Admin order status.
   Future<void> updateOrderStatus({
     required String orderId,
     required String status,
@@ -169,6 +198,7 @@ class OrderService {
     });
   }
 
+  // Update payment status.
   Future<void> updatePaymentStatus({
     required String orderId,
     required String status,
@@ -190,6 +220,7 @@ class OrderService {
     });
   }
 
+  // Cancel order.
   Future<void> cancelOrder(String orderId) async {
     final doc = await _orders.doc(orderId).get();
 
@@ -211,13 +242,16 @@ class OrderService {
     });
   }
 
+  // Convert Firestore document to OrderModel.
   OrderModel _orderFromDocument(
     DocumentSnapshot<Map<String, dynamic>> doc,
   ) {
     final data = doc.data();
 
     if (data == null) {
-      throw StateError('Order document has no data: ${doc.id}');
+      throw StateError(
+        'Order document has no data: ${doc.id}',
+      );
     }
 
     return OrderModel.fromMap({
