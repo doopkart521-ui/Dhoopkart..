@@ -26,6 +26,16 @@ class MyOrdersScreen extends StatelessWidget {
     return 'Not Available';
   }
 
+  String formatStatus(String status) {
+    if (status.isEmpty) return 'Pending';
+
+    return status
+        .split('_')
+        .map((word) =>
+            word.isEmpty ? word : '${word[0].toUpperCase()}${word.substring(1)}')
+        .join(' ');
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -124,12 +134,38 @@ class MyOrdersScreen extends StatelessWidget {
                     order['paymentStatus']?.toString() ?? 'Pending';
 
                 final orderStatus =
-                    order['orderStatus']?.toString() ?? 'Placed';
+                    order['orderStatus']?.toString() ?? 'placed';
 
                 final paymentMethod =
                     order['paymentMethod']?.toString() ?? 'COD';
 
                 final date = formatDate(order['createdAt']);
+
+                final sellerStatuses =
+                    order['sellerOrderStatuses'] is Map
+                        ? Map<String, dynamic>.from(
+                            order['sellerOrderStatuses'] as Map,
+                          )
+                        : <String, dynamic>{};
+
+                // Group products by seller.
+                final Map<String, List<Map>> sellerProducts = {};
+
+                for (final item in items) {
+                  if (item is! Map) continue;
+
+                  final sellerId =
+                      item['sellerId']?.toString() ?? 'unknown';
+
+                  sellerProducts.putIfAbsent(
+                    sellerId,
+                    () => [],
+                  );
+
+                  sellerProducts[sellerId]!.add(
+                    Map<String, dynamic>.from(item),
+                  );
+                }
 
                 return Card(
                   margin: const EdgeInsets.only(bottom: 15),
@@ -144,15 +180,113 @@ class MyOrdersScreen extends StatelessWidget {
                       ),
                     ),
                     subtitle: Text(
-                      '₹${total.toStringAsFixed(2)} • $orderStatus',
+                      '₹${total.toStringAsFixed(2)} • ${formatStatus(orderStatus)}',
                     ),
                     childrenPadding: const EdgeInsets.all(14),
                     children: [
                       _info('Order Date', date),
-                      _info('Total Amount', '₹${total.toStringAsFixed(2)}'),
+                      _info(
+                        'Total Amount',
+                        '₹${total.toStringAsFixed(2)}',
+                      ),
                       _info('Payment Method', paymentMethod),
-                      _info('Payment Status', paymentStatus),
-                      _info('Order Status', orderStatus),
+                      _info('Payment Status', formatStatus(paymentStatus)),
+                      _info('Overall Status', formatStatus(orderStatus)),
+
+                      const Divider(),
+
+                      const Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          'Seller Order Tracking',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+
+                      const SizedBox(height: 8),
+
+                      if (sellerProducts.isEmpty)
+                        const Text('No seller details available'),
+
+                      ...sellerProducts.entries.map((entry) {
+                        final sellerId = entry.key;
+                        final products = entry.value;
+
+                        final status =
+                            sellerStatuses[sellerId]?.toString() ??
+                            orderStatus;
+
+                        return Container(
+                          width: double.infinity,
+                          margin: const EdgeInsets.only(bottom: 12),
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            border: Border.all(
+                              color: Colors.orange.shade200,
+                            ),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                sellerId == 'unknown'
+                                    ? 'Seller'
+                                    : 'Seller: $sellerId',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Row(
+                                children: [
+                                  const Icon(
+                                    Icons.local_shipping_outlined,
+                                    size: 19,
+                                    color: Colors.orange,
+                                  ),
+                                  const SizedBox(width: 7),
+                                  Expanded(
+                                    child: Text(
+                                      'Status: ${formatStatus(status)}',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const Divider(),
+
+                              ...products.map((item) {
+                                final name =
+                                    item['productName']?.toString() ??
+                                    item['name']?.toString() ??
+                                    'Product';
+
+                                final quantity =
+                                    (item['quantity'] as num?)?.toInt() ?? 1;
+
+                                final price =
+                                    (item['price'] as num?)?.toDouble() ?? 0;
+
+                                return ListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  title: Text(name),
+                                  subtitle: Text('Quantity: $quantity'),
+                                  trailing: Text(
+                                    '₹${(price * quantity).toStringAsFixed(2)}',
+                                  ),
+                                );
+                              }),
+                            ],
+                          ),
+                        );
+                      }),
+
                       const Divider(),
 
                       const Align(
@@ -167,9 +301,6 @@ class MyOrdersScreen extends StatelessWidget {
                       ),
 
                       const SizedBox(height: 8),
-
-                      if (items.isEmpty)
-                        const Text('No product details available'),
 
                       ...items.map((item) {
                         if (item is! Map) {
