@@ -1,4 +1,6 @@
 
+import 'package:cloud_firestore/cloud_firestore.dart';
+
 class OrderModel {
   final String orderId;
   final String userId;
@@ -46,8 +48,10 @@ class OrderModel {
       'paymentMethod': paymentMethod,
       'paymentStatus': paymentStatus,
       'orderStatus': orderStatus,
-      'createdAt': createdAt,
-      'updatedAt': updatedAt,
+      'createdAt': Timestamp.fromDate(createdAt),
+      'updatedAt': updatedAt == null
+          ? null
+          : Timestamp.fromDate(updatedAt!),
     };
   }
 
@@ -74,18 +78,14 @@ class OrderModel {
   }
 
   static DateTime _readDate(dynamic value) {
+    if (value is Timestamp) return value.toDate();
     if (value is DateTime) return value;
-    if (value != null && value.runtimeType.toString() == 'Timestamp') {
-      return value.toDate();
-    }
     return DateTime.now();
   }
 
   static DateTime? _readNullableDate(dynamic value) {
+    if (value is Timestamp) return value.toDate();
     if (value is DateTime) return value;
-    if (value != null && value.runtimeType.toString() == 'Timestamp') {
-      return value.toDate();
-    }
     return null;
   }
 
