@@ -31,8 +31,9 @@ class MyOrdersScreen extends StatelessWidget {
 
     return status
         .split('_')
-        .map((word) =>
-            word.isEmpty ? word : '${word[0].toUpperCase()}${word.substring(1)}')
+        .map((word) => word.isEmpty
+            ? word
+            : '${word[0].toUpperCase()}${word.substring(1)}')
         .join(' ');
   }
 
@@ -131,13 +132,13 @@ class MyOrdersScreen extends StatelessWidget {
                     (order['totalAmount'] as num?)?.toDouble() ?? 0;
 
                 final paymentStatus =
-                    order['paymentStatus']?.toString() ?? 'Pending';
+                    order['paymentStatus']?.toString() ?? 'pending';
 
                 final orderStatus =
                     order['orderStatus']?.toString() ?? 'placed';
 
                 final paymentMethod =
-                    order['paymentMethod']?.toString() ?? 'COD';
+                    order['paymentMethod']?.toString() ?? 'cod';
 
                 final date = formatDate(order['createdAt']);
 
@@ -148,8 +149,8 @@ class MyOrdersScreen extends StatelessWidget {
                           )
                         : <String, dynamic>{};
 
-                // Group products by seller.
-                final Map<String, List<Map>> sellerProducts = {};
+                final Map<String, List<Map<String, dynamic>>>
+                    sellerProducts = {};
 
                 for (final item in items) {
                   if (item is! Map) continue;
@@ -189,9 +190,18 @@ class MyOrdersScreen extends StatelessWidget {
                         'Total Amount',
                         '₹${total.toStringAsFixed(2)}',
                       ),
-                      _info('Payment Method', paymentMethod),
-                      _info('Payment Status', formatStatus(paymentStatus)),
-                      _info('Overall Status', formatStatus(orderStatus)),
+                      _info(
+                        'Payment Method',
+                        formatStatus(paymentMethod),
+                      ),
+                      _info(
+                        'Payment Status',
+                        formatStatus(paymentStatus),
+                      ),
+                      _info(
+                        'Overall Status',
+                        formatStatus(orderStatus),
+                      ),
 
                       const Divider(),
 
@@ -217,7 +227,7 @@ class MyOrdersScreen extends StatelessWidget {
 
                         final status =
                             sellerStatuses[sellerId]?.toString() ??
-                            orderStatus;
+                                orderStatus;
 
                         return Container(
                           width: double.infinity,
@@ -264,8 +274,8 @@ class MyOrdersScreen extends StatelessWidget {
                               ...products.map((item) {
                                 final name =
                                     item['productName']?.toString() ??
-                                    item['name']?.toString() ??
-                                    'Product';
+                                        item['name']?.toString() ??
+                                        'Product';
 
                                 final quantity =
                                     (item['quantity'] as num?)?.toInt() ?? 1;
@@ -276,54 +286,15 @@ class MyOrdersScreen extends StatelessWidget {
                                 return ListTile(
                                   contentPadding: EdgeInsets.zero,
                                   title: Text(name),
-                                  subtitle: Text('Quantity: $quantity'),
+                                  subtitle: Text(
+                                    'Quantity: $quantity',
+                                  ),
                                   trailing: Text(
                                     '₹${(price * quantity).toStringAsFixed(2)}',
                                   ),
                                 );
                               }),
                             ],
-                          ),
-                        );
-                      }),
-
-                      const Divider(),
-
-                      const Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          'Ordered Products',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-
-                      const SizedBox(height: 8),
-
-                      ...items.map((item) {
-                        if (item is! Map) {
-                          return const SizedBox.shrink();
-                        }
-
-                        final name =
-                            item['productName']?.toString() ??
-                            item['name']?.toString() ??
-                            'Product';
-
-                        final quantity =
-                            (item['quantity'] as num?)?.toInt() ?? 1;
-
-                        final price =
-                            (item['price'] as num?)?.toDouble() ?? 0;
-
-                        return ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(name),
-                          subtitle: Text('Quantity: $quantity'),
-                          trailing: Text(
-                            '₹${(price * quantity).toStringAsFixed(2)}',
                           ),
                         );
                       }),
