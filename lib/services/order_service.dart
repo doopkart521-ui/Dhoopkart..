@@ -4,13 +4,21 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/order_model.dart';
 
 class OrderService {
-  final FirebaseFirestore _firestore =
-      FirebaseFirestore.instance;
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
   CollectionReference<Map<String, dynamic>> get _orders =>
       _firestore.collection('orders');
 
-  // Create order with Seller IDs and individual statuses.
+  static const List<String> sellerStatuses = [
+    'placed',
+    'confirmed',
+    'processing',
+    'shipped',
+    'delivered',
+    'cancelled',
+  ];
+
+  // Create order with individual Seller statuses.
   Future<String> createOrder(
     OrderModel order, {
     List<String> sellerIds = const [],
@@ -21,7 +29,7 @@ class OrderService {
 
     final uniqueSellerIds = sellerIds.toSet().toList();
 
-    final sellerStatuses = <String, String>{
+    final sellerStatusesMap = <String, String>{
       for (final id in uniqueSellerIds) id: 'placed',
     };
 
@@ -29,7 +37,7 @@ class OrderService {
       ...order.toMap(),
       'orderId': doc.id,
       'sellerIds': uniqueSellerIds,
-      'sellerOrderStatuses': sellerStatuses,
+      'sellerOrderStatuses': sellerStatusesMap,
       'createdAt': FieldValue.serverTimestamp(),
       'updatedAt': FieldValue.serverTimestamp(),
     });
@@ -41,7 +49,9 @@ class OrderService {
   Future<OrderModel?> getOrder(String orderId) async {
     final doc = await _orders.doc(orderId).get();
 
-    if (!doc.exists || doc.data() == null) return null;
+    if (!doc.exists || doc.data() == null) {
+      return null;
+    }
 
     return _orderFromDocument(doc);
   }
@@ -98,10 +108,30 @@ class OrderService {
     return _orders.doc(orderId).snapshots().map((snapshot) {
       final data = snapshot.data();
 
-      if (data == null) return 'placed';
+      if (data == null) {
+        return 'placed';
+      }
 
       return getSellerOrderStatus(data, sellerId);
     });
+  }
+
+  // Validate Seller status transition.
+  bool _isValidSellerTransition(
+    String currentStatus,
+    String newStatus,
+  ) {
+    const allowedTransitions = {
+      'placed': ['confirmed', 'cancelled'],
+      'confirmed': ['processing', 'cancelled'],
+      'processing': ['shipped', 'cancelled'],
+      'shipped': ['delivered'],
+      'delivered': [],
+      'cancelled': [],
+    };
+
+    return allowedTransitions[currentStatus]?.contains(newStatus) ??
+        false;
   }
 
   // Update only this Seller's order status.
@@ -110,15 +140,7 @@ class OrderService {
     required String sellerId,
     required String status,
   }) async {
-    const allowedStatuses = {
-      'confirmed',
-      'processing',
-      'shipped',
-      'delivered',
-      'cancelled',
-    };
-
-    if (!allowedStatuses.contains(status)) {
+    if (!sellerStatuses.contains(status) || status == 'placed') {
       throw ArgumentError('Invalid seller order status.');
     }
 
@@ -152,16 +174,9 @@ class OrderService {
       final currentStatus =
           statuses[sellerId]?.toString() ?? 'placed';
 
-      if (currentStatus == 'cancelled' ||
-          currentStatus == 'delivered') {
-        throw Exception('This order is already completed.');
-      }
-
-      if (currentStatus == 'shipped' &&
-          status != 'delivered' &&
-          status != 'cancelled') {
+      if (!_isValidSellerTransition(currentStatus, status)) {
         throw Exception(
-          'A shipped order cannot move backwards.',
+          'Invalid status change: $currentStatus to $status',
         );
       }
 
@@ -189,7 +204,7 @@ class OrderService {
     };
 
     if (!allowedStatuses.contains(status)) {
-      throw ArgumentError('Invalid order status');
+      throw ArgumentError('Invalid order status.');
     }
 
     await _orders.doc(orderId).update({
@@ -211,7 +226,7 @@ class OrderService {
     };
 
     if (!allowedStatuses.contains(status)) {
-      throw ArgumentError('Invalid payment status');
+      throw ArgumentError('Invalid payment status.');
     }
 
     await _orders.doc(orderId).update({
@@ -220,12 +235,12 @@ class OrderService {
     });
   }
 
-  // Cancel order.
+  // Cancel customer order.
   Future<void> cancelOrder(String orderId) async {
     final doc = await _orders.doc(orderId).get();
 
     if (!doc.exists) {
-      throw Exception('Order not found');
+      throw Exception('Order not found.');
     }
 
     final status = doc.data()?['orderStatus'];
@@ -233,7 +248,7 @@ class OrderService {
     if (status == 'shipped' ||
         status == 'delivered' ||
         status == 'cancelled') {
-      throw Exception('This order cannot be cancelled');
+      throw Exception('This order cannot be cancelled.');
     }
 
     await _orders.doc(orderId).update({
@@ -263,14 +278,26 @@ class OrderService {
   }
 
   DateTime _readDate(dynamic value) {
-    if (value is Timestamp) return value.toDate();
-    if (value is DateTime) return value;
+    if (value is Timestamp) {
+      return value.toDate();
+    }
+
+    if (value is DateTime) {
+      return value;
+    }
+
     return DateTime.now();
   }
 
   DateTime? _readNullableDate(dynamic value) {
-    if (value is Timestamp) return value.toDate();
-    if (value is DateTime) return value;
+    if (value is Timestamp) {
+      return value.toDate();
+    }
+
+    if (value is DateTime) {
+      return value;
+    }
+
     return null;
   }
 }
