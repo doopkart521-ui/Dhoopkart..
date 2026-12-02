@@ -1,10 +1,6 @@
 
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_storage/firebase_storage.dart';
-import 'package:image_picker/image_picker.dart';
 
 import '../models/product_model.dart';
 import '../services/product_service.dart';
@@ -18,7 +14,8 @@ class ProductUploadScreen extends StatefulWidget {
       _ProductUploadScreenState();
 }
 
-class _ProductUploadScreenState extends State<ProductUploadScreen> {
+class _ProductUploadScreenState
+    extends State<ProductUploadScreen> {
   final _formKey = GlobalKey<FormState>();
 
   final nameController = TextEditingController();
@@ -26,11 +23,7 @@ class _ProductUploadScreenState extends State<ProductUploadScreen> {
   final priceController = TextEditingController();
   final stockController = TextEditingController();
 
-  final ImagePicker _picker = ImagePicker();
-
-  File? selectedImage;
   String? selectedCategory;
-
   bool isLoading = false;
 
   final List<String> categories = [
@@ -51,35 +44,13 @@ class _ProductUploadScreenState extends State<ProductUploadScreen> {
     super.dispose();
   }
 
-  Future<void> pickImage() async {
-    try {
-      final XFile? image = await _picker.pickImage(
-        source: ImageSource.gallery,
-        imageQuality: 80,
-        maxWidth: 1200,
-      );
-
-      if (image != null && mounted) {
-        setState(() {
-          selectedImage = File(image.path);
-        });
-      }
-    } catch (e) {
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Image selection failed: $e')),
-      );
-    }
-  }
-
   Future<void> uploadProduct() async {
     if (!_formKey.currentState!.validate()) return;
 
-    if (selectedCategory == null || selectedImage == null) {
+    if (selectedCategory == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Please select category and product image'),
+          content: Text('Please select a category'),
         ),
       );
       return;
@@ -89,7 +60,22 @@ class _ProductUploadScreenState extends State<ProductUploadScreen> {
 
     if (user == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please login first')),
+        const SnackBar(
+          content: Text('Please login first'),
+        ),
+      );
+      return;
+    }
+
+    final price = double.tryParse(priceController.text.trim());
+    final stock = int.tryParse(stockController.text.trim());
+
+    if (price == null || price <= 0 ||
+        stock == null || stock < 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Enter a valid price and stock'),
+        ),
       );
       return;
     }
@@ -97,7 +83,6 @@ class _ProductUploadScreenState extends State<ProductUploadScreen> {
     setState(() => isLoading = true);
 
     try {
-      // Check seller approval
       final seller = await SellerService().getSeller(user.uid);
 
       if (seller == null ||
@@ -108,29 +93,16 @@ class _ProductUploadScreenState extends State<ProductUploadScreen> {
         );
       }
 
-      // Upload image to Firebase Storage
-      final fileName =
-          '${DateTime.now().millisecondsSinceEpoch}.jpg';
-
-      final storageRef = FirebaseStorage.instance
-          .ref()
-          .child('products/${user.uid}/$fileName');
-
-      await storageRef.putFile(selectedImage!);
-
-      final imageUrl = await storageRef.getDownloadURL();
-
-      // Create product
       final product = ProductModel(
         productId: '',
         sellerId: user.uid,
         name: nameController.text.trim(),
         description: descriptionController.text.trim(),
         category: selectedCategory!,
-        price: double.parse(priceController.text.trim()),
-        imageUrl: imageUrl,
-        images: [imageUrl],
-        stock: int.parse(stockController.text.trim()),
+        price: price,
+        imageUrl: '',
+        images: [],
+        stock: stock,
         status: 'pending',
         isActive: true,
       );
@@ -170,6 +142,7 @@ class _ProductUploadScreenState extends State<ProductUploadScreen> {
     TextEditingController controller, {
     int maxLines = 1,
     TextInputType keyboardType = TextInputType.text,
+    String? Function(String?)? customValidator,
   }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
@@ -177,12 +150,13 @@ class _ProductUploadScreenState extends State<ProductUploadScreen> {
         controller: controller,
         maxLines: maxLines,
         keyboardType: keyboardType,
-        validator: (value) {
-          if (value == null || value.trim().isEmpty) {
-            return 'This field is required';
-          }
-          return null;
-        },
+        validator: customValidator ??
+            (value) {
+              if (value == null || value.trim().isEmpty) {
+                return 'This field is required';
+              }
+              return null;
+            },
         decoration: InputDecoration(
           labelText: label,
           border: OutlineInputBorder(
@@ -207,6 +181,12 @@ class _ProductUploadScreenState extends State<ProductUploadScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              const Icon(
+                Icons.inventory_2_outlined,
+                size: 65,
+                color: Colors.orange,
+              ),
+              const SizedBox(height: 12),
               const Text(
                 'Add Your Product',
                 textAlign: TextAlign.center,
@@ -215,44 +195,12 @@ class _ProductUploadScreenState extends State<ProductUploadScreen> {
                   fontWeight: FontWeight.bold,
                 ),
               ),
+              const SizedBox(height: 25),
 
-              const SizedBox(height: 20),
-
-              GestureDetector(
-                onTap: isLoading ? null : pickImage,
-                child: Container(
-                  height: 190,
-                  decoration: BoxDecoration(
-                    color: Colors.orange.shade50,
-                    borderRadius: BorderRadius.circular(15),
-                    border: Border.all(color: Colors.orange),
-                  ),
-                  child: selectedImage == null
-                      ? const Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              Icons.add_a_photo,
-                              size: 45,
-                              color: Colors.orange,
-                            ),
-                            SizedBox(height: 10),
-                            Text('Select Product Image'),
-                          ],
-                        )
-                      : ClipRRect(
-                          borderRadius: BorderRadius.circular(15),
-                          child: Image.file(
-                            selectedImage!,
-                            fit: BoxFit.contain,
-                          ),
-                        ),
-                ),
+              buildField(
+                'Product Name',
+                nameController,
               ),
-
-              const SizedBox(height: 22),
-
-              buildField('Product Name', nameController),
 
               buildField(
                 'Product Description',
@@ -290,7 +238,8 @@ class _ProductUploadScreenState extends State<ProductUploadScreen> {
               buildField(
                 'Price (₹)',
                 priceController,
-                keyboardType: const TextInputType.numberWithOptions(
+                keyboardType:
+                    const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
               ),
@@ -325,10 +274,11 @@ class _ProductUploadScreenState extends State<ProductUploadScreen> {
                 ),
               ),
 
-              const SizedBox(height: 12),
+              const SizedBox(height: 15),
 
               const Text(
-                'Note: Your product will be submitted for Admin approval.',
+                'Product image upload is temporarily unavailable. '
+                'Your product will be submitted for Admin approval.',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: Colors.grey),
               ),
