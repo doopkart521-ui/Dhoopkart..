@@ -6,6 +6,15 @@ import 'package:flutter/material.dart';
 class SellerOrdersScreen extends StatelessWidget {
   const SellerOrdersScreen({super.key});
 
+  static const List<String> orderStatuses = [
+    'placed',
+    'confirmed',
+    'processing',
+    'shipped',
+    'delivered',
+    'cancelled',
+  ];
+
   Stream<QuerySnapshot<Map<String, dynamic>>> getSellerOrders() {
     final user = FirebaseAuth.instance.currentUser;
 
@@ -17,6 +26,63 @@ class SellerOrdersScreen extends StatelessWidget {
         .collection('orders')
         .where('sellerIds', arrayContains: user.uid)
         .snapshots();
+  }
+
+  Future<void> _updateSellerStatus({
+    required BuildContext context,
+    required String orderId,
+    required String sellerId,
+    required String status,
+  }) async {
+    try {
+      final orderRef = FirebaseFirestore.instance
+          .collection('orders')
+          .doc(orderId);
+
+      await FirebaseFirestore.instance.runTransaction((transaction) async {
+        final snapshot = await transaction.get(orderRef);
+
+        if (!snapshot.exists) {
+          throw Exception('Order not found.');
+        }
+
+        final data = snapshot.data() ?? {};
+
+        final existingStatuses =
+            data['sellerOrderStatuses'] is Map
+                ? Map<String, dynamic>.from(
+                    data['sellerOrderStatuses'] as Map,
+                  )
+                : <String, dynamic>{};
+
+        existingStatuses[sellerId] = status;
+
+        transaction.update(orderRef, {
+          'sellerOrderStatuses': existingStatuses,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      });
+
+      if (!context.mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Order status updated to ${status.toUpperCase()}',
+          ),
+          backgroundColor: Colors.green,
+        ),
+      );
+    } catch (e) {
+      if (!context.mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Unable to update status: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
   }
 
   @override
@@ -76,6 +142,12 @@ class SellerOrdersScreen extends StatelessWidget {
 
           final sellerId = FirebaseAuth.instance.currentUser?.uid;
 
+          if (sellerId == null) {
+            return const Center(
+              child: Text('Please login again.'),
+            );
+          }
+
           return ListView(
             padding: const EdgeInsets.all(15),
             children: [
@@ -120,8 +192,22 @@ class SellerOrdersScreen extends StatelessWidget {
                 final address =
                     order['deliveryAddress']?.toString() ?? 'Not Provided';
 
-                final status =
-                    order['orderStatus']?.toString() ?? 'Placed';
+                final sellerStatuses =
+                    order['sellerOrderStatuses'] is Map
+                        ? Map<String, dynamic>.from(
+                            order['sellerOrderStatuses'] as Map,
+                          )
+                        : <String, dynamic>{};
+
+                final currentStatus =
+                    sellerStatuses[sellerId]?.toString() ??
+                    order['orderStatus']?.toString() ??
+                    'placed';
+
+                final selectedStatus =
+                    orderStatuses.contains(currentStatus)
+                        ? currentStatus
+                        : 'placed';
 
                 final createdAt = order['createdAt'];
 
@@ -134,6 +220,9 @@ class SellerOrdersScreen extends StatelessWidget {
                       .split('.')
                       .first;
                 }
+
+                var newStatus = selectedStatus;
+                var isSaving = false;
 
                 return Card(
                   margin: const EdgeInsets.only(bottom: 15),
@@ -156,7 +245,100 @@ class SellerOrdersScreen extends StatelessWidget {
                       _info('Phone', phone),
                       _info('Address', address),
                       _info('Order Date', date),
-                      _info('Order Status', status),
+                      _info(
+                        'Your Status',
+                        selectedStatus.toUpperCase(),
+                      ),
+
+                      const Divider(),
+
+                      const Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          'Update Order Status',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+
+                      const SizedBox(height: 10),
+
+                      StatefulBuilder(
+                        builder: (context, setLocalState) {
+                          return Column(
+                            children: [
+                              DropdownButtonFormField<String>(
+                                value: newStatus,
+                                decoration: const InputDecoration(
+                                  labelText: 'Select New Status',
+                                  border: OutlineInputBorder(),
+                                ),
+                                items: orderStatuses.map((status) {
+                                  return DropdownMenuItem<String>(
+                                    value: status,
+                                    child: Text(
+                                      status.toUpperCase(),
+                                    ),
+                                  );
+                                }).toList(),
+                                onChanged: isSaving
+                                    ? null
+                                    : (value) {
+                                        if (value != null) {
+                                          setLocalState(() {
+                                            newStatus = value;
+                                          });
+                                        }
+                                      },
+                              ),
+
+                              const SizedBox(height: 12),
+
+                              SizedBox(
+                                width: double.infinity,
+                                child: ElevatedButton.icon(
+                                  onPressed: isSaving ||
+                                          newStatus == selectedStatus
+                                      ? null
+                                      : () async {
+                                          setLocalState(() {
+                                            isSaving = true;
+                                          });
+
+                                          await _updateSellerStatus(
+                                            context: context,
+                                            orderId: doc.id,
+                                            sellerId: sellerId,
+                                            status: newStatus,
+                                          );
+
+                                          setLocalState(() {
+                                            isSaving = false;
+                                          });
+                                        },
+                                  icon: isSaving
+                                      ? const SizedBox(
+                                          height: 18,
+                                          width: 18,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        )
+                                      : const Icon(Icons.save),
+                                  label: Text(
+                                    isSaving
+                                        ? 'Updating...'
+                                        : 'Update Status',
+                                  ),
+                                ),
+                              ),
+                            ],
+                          );
+                        },
+                      ),
+
                       const Divider(),
 
                       const Align(
