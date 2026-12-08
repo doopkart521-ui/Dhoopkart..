@@ -2,24 +2,65 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
-import '../models/product_model.dart';
-
-class AdminProductsScreen extends StatelessWidget {
+class AdminProductsScreen extends StatefulWidget {
   const AdminProductsScreen({super.key});
 
-  Stream<List<ProductModel>> getPendingProducts() {
-    return FirebaseFirestore.instance
-        .collection('products')
-        .where('status', isEqualTo: 'pending')
-        .snapshots()
-        .map((snapshot) {
-      return snapshot.docs.map((doc) {
-        return ProductModel.fromMap({
-          ...doc.data(),
-          'productId': doc.id,
-        });
-      }).toList();
-    });
+  @override
+  State<AdminProductsScreen> createState() =>
+      _AdminProductsScreenState();
+}
+
+class _AdminProductsScreenState
+    extends State<AdminProductsScreen> {
+  final FirebaseFirestore _firestore =
+      FirebaseFirestore.instance;
+
+  final Set<String> _processing = {};
+
+  Future<void> updateProductStatus(
+    String productId,
+    String status,
+  ) async {
+    if (_processing.contains(productId)) return;
+
+    setState(() => _processing.add(productId));
+
+    try {
+      await _firestore
+          .collection('products')
+          .doc(productId)
+          .update({
+        'status': status,
+        'isActive': status == 'approved',
+      });
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            status == 'approved'
+                ? 'Product approved successfully!'
+                : 'Product rejected successfully!',
+          ),
+          backgroundColor:
+              status == 'approved' ? Colors.green : Colors.red,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Error: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _processing.remove(productId));
+      }
+    }
   }
 
   @override
@@ -29,48 +70,35 @@ class AdminProductsScreen extends StatelessWidget {
         title: const Text('Product Management'),
         backgroundColor: const Color(0xFFFFA726),
       ),
-      body: StreamBuilder<List<ProductModel>>(
-        stream: getPendingProducts(),
+      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: _firestore
+            .collection('products')
+            .where('status', isEqualTo: 'pending')
+            .snapshots(),
         builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
+          if (snapshot.hasError) {
+            return const Center(
+              child: Text('Unable to load products.'),
+            );
+          }
+
+          if (snapshot.connectionState ==
+              ConnectionState.waiting) {
             return const Center(
               child: CircularProgressIndicator(),
             );
           }
 
-          if (snapshot.hasError) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Text(
-                  'Unable to load products: ${snapshot.error}',
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            );
-          }
+          final docs = snapshot.data?.docs ?? [];
 
-          final products = snapshot.data ?? [];
-
-          if (products.isEmpty) {
+          if (docs.isEmpty) {
             return const Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.inventory_2_outlined,
-                    size: 65,
-                    color: Colors.grey,
-                  ),
-                  SizedBox(height: 15),
-                  Text(
-                    'No Pending Products',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ],
+              child: Text(
+                'No pending products!',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             );
           }
@@ -79,45 +107,58 @@ class AdminProductsScreen extends StatelessWidget {
             padding: const EdgeInsets.all(16),
             children: [
               Text(
-                'Pending Products: ${products.length}',
+                'Pending Products: ${docs.length}',
                 style: const TextStyle(
-                  fontSize: 20,
+                  fontSize: 22,
                   fontWeight: FontWeight.bold,
                 ),
               ),
-              const SizedBox(height: 15),
+              const SizedBox(height: 16),
 
-              ...products.map((product) {
+              ...docs.map((doc) {
+                final data = doc.data();
+                final productId = doc.id;
+                final name = data['name'] ?? 'Unnamed Product';
+                final category = data['category'] ?? '';
+                final description =
+                    data['description'] ?? '';
+                final price = data['price'] ?? 0;
+                final stock = data['stock'] ?? 0;
+                final imageUrl = data['imageUrl'] ?? '';
+                final isProcessing =
+                    _processing.contains(productId);
+
                 return Card(
-                  margin: const EdgeInsets.only(bottom: 15),
+                  margin: const EdgeInsets.only(bottom: 18),
+                  color: const Color(0xFFFFF0E8),
+                  elevation: 3,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
                   child: Padding(
-                    padding: const EdgeInsets.all(12),
+                    padding: const EdgeInsets.all(16),
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment:
+                          CrossAxisAlignment.start,
                       children: [
                         Row(
+                          crossAxisAlignment:
+                              CrossAxisAlignment.start,
                           children: [
                             ClipRRect(
-                              borderRadius: BorderRadius.circular(10),
-                              child: SizedBox(
-                                width: 90,
-                                height: 90,
-                                child: product.imageUrl.isNotEmpty
-                                    ? Image.network(
-                                        product.imageUrl,
-                                        fit: BoxFit.cover,
-                                        errorBuilder: (_, __, ___) {
-                                          return const Icon(
-                                            Icons.image_not_supported,
-                                            size: 40,
-                                          );
-                                        },
-                                      )
-                                    : const Icon(
-                                        Icons.image,
-                                        size: 40,
-                                      ),
-                              ),
+                              borderRadius:
+                                  BorderRadius.circular(10),
+                              child: imageUrl.toString().isNotEmpty
+                                  ? Image.network(
+                                      imageUrl.toString(),
+                                      width: 90,
+                                      height: 90,
+                                      fit: BoxFit.cover,
+                                      errorBuilder:
+                                          (_, __, ___) =>
+                                              _imagePlaceholder(),
+                                    )
+                                  : _imagePlaceholder(),
                             ),
                             const SizedBox(width: 14),
                             Expanded(
@@ -126,54 +167,75 @@ class AdminProductsScreen extends StatelessWidget {
                                     CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    product.name,
+                                    name.toString(),
                                     style: const TextStyle(
-                                      fontSize: 17,
+                                      fontSize: 19,
                                       fontWeight: FontWeight.bold,
                                     ),
                                   ),
-                                  const SizedBox(height: 6),
-                                  Text('Category: ${product.category}'),
-                                  Text(
-                                    'Price: ₹${product.price.toStringAsFixed(2)}',
-                                  ),
-                                  Text('Stock: ${product.stock}'),
+                                  const SizedBox(height: 8),
+                                  Text('Category: $category'),
+                                  Text('Price: ₹$price'),
+                                  Text('Stock: $stock'),
                                 ],
                               ),
                             ),
                           ],
                         ),
-                        const Divider(height: 25),
+                        const Divider(height: 28),
+                        Text(description.toString()),
+                        const SizedBox(height: 12),
                         Text(
-                          product.description,
-                          maxLines: 3,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const SizedBox(height: 10),
-                        Text(
-                          'Seller ID: ${product.sellerId}',
+                          'Seller ID: ${data['sellerId'] ?? 'N/A'}',
                           style: const TextStyle(
                             color: Colors.grey,
                             fontSize: 12,
                           ),
                         ),
-                        const SizedBox(height: 12),
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: Colors.orange.shade50,
-                            borderRadius: BorderRadius.circular(8),
+                        const SizedBox(height: 18),
+
+                        if (isProcessing)
+                          const Center(
+                            child: CircularProgressIndicator(),
+                          )
+                        else
+                          Row(
+                            children: [
+                              Expanded(
+                                child: ElevatedButton.icon(
+                                  onPressed: () =>
+                                      updateProductStatus(
+                                    productId,
+                                    'approved',
+                                  ),
+                                  icon: const Icon(Icons.check),
+                                  label: const Text('Approve'),
+                                  style:
+                                      ElevatedButton.styleFrom(
+                                    backgroundColor: Colors.green,
+                                    foregroundColor: Colors.white,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: ElevatedButton.icon(
+                                  onPressed: () =>
+                                      updateProductStatus(
+                                    productId,
+                                    'rejected',
+                                  ),
+                                  icon: const Icon(Icons.close),
+                                  label: const Text('Reject'),
+                                  style:
+                                      ElevatedButton.styleFrom(
+                                    backgroundColor: Colors.red,
+                                    foregroundColor: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
-                          child: const Text(
-                            'PENDING ADMIN REVIEW',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: Colors.deepOrange,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
                       ],
                     ),
                   ),
@@ -182,6 +244,19 @@ class AdminProductsScreen extends StatelessWidget {
             ],
           );
         },
+      ),
+    );
+  }
+
+  Widget _imagePlaceholder() {
+    return Container(
+      width: 90,
+      height: 90,
+      color: Colors.orange.shade100,
+      child: const Icon(
+        Icons.image,
+        size: 40,
+        color: Colors.orange,
       ),
     );
   }
