@@ -8,8 +8,7 @@ class AdminSellersScreen extends StatefulWidget {
   const AdminSellersScreen({super.key});
 
   @override
-  State<AdminSellersScreen> createState() =>
-      _AdminSellersScreenState();
+  State<AdminSellersScreen> createState() => _AdminSellersScreenState();
 }
 
 class _AdminSellersScreenState extends State<AdminSellersScreen> {
@@ -25,40 +24,38 @@ class _AdminSellersScreenState extends State<AdminSellersScreen> {
     pendingSellers = _sellerService.getPendingSellers();
   }
 
-  Future<void> refreshSellers() async {
+  void refreshSellers() {
     setState(() {
       pendingSellers = _sellerService.getPendingSellers();
     });
-    await Future<void>.delayed(const Duration(milliseconds: 300));
   }
 
   Future<void> _updateSeller(
     SellerModel seller, {
     required bool approve,
   }) async {
+    if (_processingIds.contains(seller.userId)) return;
+
     final action = approve ? 'Approve' : 'Reject';
 
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: Text('$action Seller?'),
-          content: Text(
-            'Are you sure you want to $action '
-            '${seller.shopName}?',
+      builder: (dialogContext) => AlertDialog(
+        title: Text('$action Seller?'),
+        content: Text(
+          'Are you sure you want to $action ${seller.shopName}?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: Text(action),
-            ),
-          ],
-        );
-      },
+          ElevatedButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(action),
+          ),
+        ],
+      ),
     );
 
     if (confirmed != true || !mounted) return;
@@ -100,47 +97,45 @@ class _AdminSellersScreenState extends State<AdminSellersScreen> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      builder: (context) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(22),
-            child: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text(
-                    'Seller Details',
-                    style: TextStyle(
-                      fontSize: 23,
-                      fontWeight: FontWeight.bold,
-                    ),
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(22),
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'Seller Details',
+                  style: TextStyle(
+                    fontSize: 23,
+                    fontWeight: FontWeight.bold,
                   ),
-                  const SizedBox(height: 20),
-                  detail('Shop Name', seller.shopName),
-                  detail('Owner Name', seller.ownerName),
-                  detail('Email', seller.email),
-                  detail('Phone', seller.phone),
-                  detail('Address', seller.address),
-                  detail('City', seller.city),
-                  detail('State', seller.state),
-                  detail('PIN Code', seller.pincode),
-                  detail('Description', seller.description),
-                  detail('Application Status', seller.status),
-                  const SizedBox(height: 20),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton(
-                      onPressed: () => Navigator.pop(context),
-                      child: const Text('Close'),
-                    ),
+                ),
+                const SizedBox(height: 20),
+                detail('Shop Name', seller.shopName),
+                detail('Owner Name', seller.ownerName),
+                detail('Email', seller.email),
+                detail('Phone', seller.phone),
+                detail('Address', seller.address),
+                detail('City', seller.city),
+                detail('State', seller.state),
+                detail('PIN Code', seller.pincode),
+                detail('Description', seller.description),
+                detail('Application Status', seller.status),
+                const SizedBox(height: 20),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.pop(sheetContext),
+                    child: const Text('Close'),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 
@@ -294,7 +289,7 @@ class _AdminSellersScreenState extends State<AdminSellersScreen> {
               child: Padding(
                 padding: const EdgeInsets.all(20),
                 child: Text(
-                  'Unable to load sellers: ${snapshot.error}',
+                  'Unable to load sellers:\n${snapshot.error}',
                   textAlign: TextAlign.center,
                 ),
               ),
@@ -305,7 +300,7 @@ class _AdminSellersScreenState extends State<AdminSellersScreen> {
 
           if (sellers.isEmpty) {
             return RefreshIndicator(
-              onRefresh: refreshSellers,
+              onRefresh: () async => refreshSellers(),
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 children: const [
@@ -328,7 +323,7 @@ class _AdminSellersScreenState extends State<AdminSellersScreen> {
           }
 
           return RefreshIndicator(
-            onRefresh: refreshSellers,
+            onRefresh: () async => refreshSellers(),
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.all(16),
