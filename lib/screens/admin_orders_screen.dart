@@ -1,4 +1,3 @@
-
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
@@ -16,7 +15,22 @@ class AdminOrdersScreen extends StatelessWidget {
     if (value is Timestamp) {
       return value.toDate().toString().split('.').first;
     }
+    if (value is DateTime) {
+      return value.toString().split('.').first;
+    }
     return 'Date unavailable';
+  }
+
+  double number(dynamic value) {
+    if (value is num) return value.toDouble();
+    return double.tryParse(value?.toString() ?? '') ?? 0;
+  }
+
+  String read(dynamic value, [String fallback = 'Not provided']) {
+    if (value == null || value.toString().trim().isEmpty) {
+      return fallback;
+    }
+    return value.toString();
   }
 
   @override
@@ -37,7 +51,10 @@ class AdminOrdersScreen extends StatelessWidget {
             return Center(
               child: Padding(
                 padding: const EdgeInsets.all(20),
-                child: Text('Unable to load orders: ${snapshot.error}'),
+                child: Text(
+                  'Unable to load orders:\n${snapshot.error}',
+                  textAlign: TextAlign.center,
+                ),
               ),
             );
           }
@@ -45,12 +62,7 @@ class AdminOrdersScreen extends StatelessWidget {
           final orders = snapshot.data?.docs ?? [];
 
           if (orders.isEmpty) {
-            return const Center(
-              child: Text(
-                'No Orders Found',
-                style: TextStyle(fontSize: 18),
-              ),
-            );
+            return const Center(child: Text('No Orders Found'));
           }
 
           return ListView(
@@ -68,27 +80,26 @@ class AdminOrdersScreen extends StatelessWidget {
               ...orders.map((doc) {
                 final order = doc.data();
 
-                final customerName =
-                    order['customerName']?.toString() ?? 'Customer';
+                final customerName = read(order['customerName'], 'Customer');
+                final phone = read(order['customerPhone']);
+                final address = read(order['deliveryAddress']);
+                final total = number(order['totalAmount']);
+                final subtotal = number(order['subtotal']);
+                final deliveryCharge = number(order['deliveryCharge']);
 
-                final phone =
-                    order['customerPhone']?.toString() ?? 'Not provided';
-
-                final address =
-                    order['deliveryAddress']?.toString() ?? 'Not provided';
-
-                final total =
-                    (order['totalAmount'] as num?)?.toDouble() ?? 0;
-
-                final paymentStatus =
-                    order['paymentStatus']?.toString() ?? 'Pending';
-
-                final orderStatus =
-                    order['orderStatus']?.toString() ?? 'Placed';
+                final paymentMethod = read(order['paymentMethod'], 'COD');
+                final paymentStatus = read(order['paymentStatus'], 'Pending');
+                final orderStatus = read(order['orderStatus'], 'Placed');
 
                 final items = order['items'] is List
                     ? order['items'] as List
                     : [];
+
+                final sellerStatuses =
+                    order['sellerOrderStatuses'] is Map
+                        ? Map<String, dynamic>.from(
+                            order['sellerOrderStatuses'])
+                        : <String, dynamic>{};
 
                 return Card(
                   margin: const EdgeInsets.only(bottom: 14),
@@ -107,15 +118,45 @@ class AdminOrdersScreen extends StatelessWidget {
                     ),
                     childrenPadding: const EdgeInsets.all(14),
                     children: [
+                      _info('Order ID', doc.id),
                       _info('Customer', customerName),
                       _info('Phone', phone),
                       _info('Delivery Address', address),
+                      _info('Order Date', formatDate(order['createdAt'])),
+
+                      const Divider(),
+
+                      _info('Subtotal', '₹${subtotal.toStringAsFixed(2)}'),
+                      _info(
+                        'Delivery Charge',
+                        '₹${deliveryCharge.toStringAsFixed(2)}',
+                      ),
                       _info('Total Amount', '₹${total.toStringAsFixed(2)}'),
-                      _info('Payment Method',
-                          order['paymentMethod']?.toString() ?? 'COD'),
+                      _info('Payment Method', paymentMethod),
                       _info('Payment Status', paymentStatus),
                       _info('Order Status', orderStatus),
-                      _info('Order Date', formatDate(order['createdAt'])),
+
+                      if (sellerStatuses.isNotEmpty) ...[
+                        const Divider(),
+                        const Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            'Seller Order Status',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        ...sellerStatuses.entries.map(
+                          (entry) => _info(
+                            'Seller ${entry.key}',
+                            entry.value.toString(),
+                          ),
+                        ),
+                      ],
+
                       const Divider(),
 
                       const Align(
@@ -124,7 +165,7 @@ class AdminOrdersScreen extends StatelessWidget {
                           'Order Items',
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
-                            fontSize: 16,
+                            fontSize: 17,
                           ),
                         ),
                       ),
@@ -138,23 +179,29 @@ class AdminOrdersScreen extends StatelessWidget {
                           return const SizedBox.shrink();
                         }
 
-                        final name =
-                            item['productName']?.toString() ??
-                            item['name']?.toString() ??
-                            'Product';
+                        final name = read(
+                          item['productName'] ?? item['name'],
+                          'Product',
+                        );
 
-                        final quantity =
-                            item['quantity']?.toString() ?? '1';
-
-                        final price =
-                            (item['price'] as num?)?.toDouble() ?? 0;
+                        final quantity = number(item['quantity']);
+                        final price = number(item['price']);
+                        final itemTotal = price * quantity;
 
                         return ListTile(
                           contentPadding: EdgeInsets.zero,
+                          leading: const Icon(Icons.inventory_2_outlined),
                           title: Text(name),
-                          subtitle: Text('Quantity: $quantity'),
+                          subtitle: Text(
+                            'Quantity: ${quantity.toInt()}'
+                            '\nPrice: ₹${price.toStringAsFixed(2)}',
+                          ),
+                          isThreeLine: true,
                           trailing: Text(
-                            '₹${price.toStringAsFixed(2)}',
+                            '₹${itemTotal.toStringAsFixed(2)}',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         );
                       }),
