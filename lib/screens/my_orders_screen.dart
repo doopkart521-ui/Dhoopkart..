@@ -37,6 +37,30 @@ class MyOrdersScreen extends StatelessWidget {
         .join(' ');
   }
 
+  List<String> getSellerIds(
+    Map<String, dynamic> order,
+    List items,
+  ) {
+    final ids = <String>{};
+
+    if (order['sellerIds'] is List) {
+      for (final id in order['sellerIds']) {
+        if (id != null && id.toString().isNotEmpty) {
+          ids.add(id.toString());
+        }
+      }
+    }
+
+    for (final item in items) {
+      if (item is Map && item['sellerId'] != null) {
+        final id = item['sellerId'].toString();
+        if (id.isNotEmpty) ids.add(id);
+      }
+    }
+
+    return ids.toList();
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -142,31 +166,7 @@ class MyOrdersScreen extends StatelessWidget {
 
                 final date = formatDate(order['createdAt']);
 
-                final sellerStatuses =
-                    order['sellerOrderStatuses'] is Map
-                        ? Map<String, dynamic>.from(
-                            order['sellerOrderStatuses'] as Map,
-                          )
-                        : <String, dynamic>{};
-
-                final Map<String, List<Map<String, dynamic>>>
-                    sellerProducts = {};
-
-                for (final item in items) {
-                  if (item is! Map) continue;
-
-                  final sellerId =
-                      item['sellerId']?.toString() ?? 'unknown';
-
-                  sellerProducts.putIfAbsent(
-                    sellerId,
-                    () => [],
-                  );
-
-                  sellerProducts[sellerId]!.add(
-                    Map<String, dynamic>.from(item),
-                  );
-                }
+                final sellerIds = getSellerIds(order, items);
 
                 return Card(
                   margin: const EdgeInsets.only(bottom: 15),
@@ -218,84 +218,150 @@ class MyOrdersScreen extends StatelessWidget {
 
                       const SizedBox(height: 8),
 
-                      if (sellerProducts.isEmpty)
+                      if (sellerIds.isEmpty)
                         const Text('No seller details available'),
 
-                      ...sellerProducts.entries.map((entry) {
-                        final sellerId = entry.key;
-                        final products = entry.value;
+                      ...sellerIds.map((sellerId) {
+                        final sellerItems = items.where((item) {
+                          return item is Map &&
+                              item['sellerId']?.toString() == sellerId;
+                        }).toList();
 
-                        final status =
-                            sellerStatuses[sellerId]?.toString() ??
+                        return StreamBuilder<
+                            DocumentSnapshot<Map<String, dynamic>>>(
+                          stream: doc.reference
+                              .collection('sellerOrders')
+                              .doc(sellerId)
+                              .snapshots(),
+                          builder: (context, sellerSnapshot) {
+                            if (sellerSnapshot.hasError) {
+                              return const Padding(
+                                padding: EdgeInsets.all(8),
+                                child: Text(
+                                  'Unable to load seller tracking.',
+                                ),
+                              );
+                            }
+
+                            final sellerData =
+                                sellerSnapshot.data?.data();
+
+                            final status = sellerData?['status']
+                                    ?.toString() ??
                                 orderStatus;
 
-                        return Container(
-                          width: double.infinity,
-                          margin: const EdgeInsets.only(bottom: 12),
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            border: Border.all(
-                              color: Colors.orange.shade200,
-                            ),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                sellerId == 'unknown'
-                                    ? 'Seller'
-                                    : 'Seller: $sellerId',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
+                            final sellerTotal =
+                                (sellerData?['sellerTotal'] as num?)
+                                        ?.toDouble() ??
+                                    sellerItems.fold<double>(
+                                      0,
+                                      (sum, item) {
+                                        if (item is! Map) return sum;
+
+                                        final price =
+                                            (item['price'] as num?)
+                                                    ?.toDouble() ??
+                                                0;
+
+                                        final quantity =
+                                            (item['quantity'] as num?)
+                                                    ?.toInt() ??
+                                                1;
+
+                                        return sum + price * quantity;
+                                      },
+                                    );
+
+                            return Container(
+                              width: double.infinity,
+                              margin: const EdgeInsets.only(bottom: 12),
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                border: Border.all(
+                                  color: Colors.orange.shade200,
                                 ),
+                                borderRadius: BorderRadius.circular(10),
                               ),
-                              const SizedBox(height: 6),
-                              Row(
+                              child: Column(
+                                crossAxisAlignment:
+                                    CrossAxisAlignment.start,
                                 children: [
-                                  const Icon(
-                                    Icons.local_shipping_outlined,
-                                    size: 19,
-                                    color: Colors.orange,
+                                  const Text(
+                                    'Seller Order',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                    ),
                                   ),
-                                  const SizedBox(width: 7),
-                                  Expanded(
+                                  const SizedBox(height: 6),
+
+                                  Row(
+                                    children: [
+                                      const Icon(
+                                        Icons.local_shipping_outlined,
+                                        size: 19,
+                                        color: Colors.orange,
+                                      ),
+                                      const SizedBox(width: 7),
+                                      Expanded(
+                                        child: Text(
+                                          'Status: ${formatStatus(status)}',
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+
+                                  const Divider(),
+
+                                  ...sellerItems.map((item) {
+                                    if (item is! Map) {
+                                      return const SizedBox.shrink();
+                                    }
+
+                                    final name =
+                                        item['productName']?.toString() ??
+                                            item['name']?.toString() ??
+                                            'Product';
+
+                                    final quantity =
+                                        (item['quantity'] as num?)
+                                                ?.toInt() ??
+                                            1;
+
+                                    final price =
+                                        (item['price'] as num?)
+                                                ?.toDouble() ??
+                                            0;
+
+                                    return ListTile(
+                                      contentPadding: EdgeInsets.zero,
+                                      title: Text(name),
+                                      subtitle: Text(
+                                        'Quantity: $quantity',
+                                      ),
+                                      trailing: Text(
+                                        '₹${(price * quantity).toStringAsFixed(2)}',
+                                      ),
+                                    );
+                                  }),
+
+                                  const Divider(),
+
+                                  Align(
+                                    alignment: Alignment.centerRight,
                                     child: Text(
-                                      'Status: ${formatStatus(status)}',
+                                      'Seller Total: ₹${sellerTotal.toStringAsFixed(2)}',
                                       style: const TextStyle(
-                                        fontWeight: FontWeight.w600,
+                                        fontWeight: FontWeight.bold,
                                       ),
                                     ),
                                   ),
                                 ],
                               ),
-                              const Divider(),
-
-                              ...products.map((item) {
-                                final name =
-                                    item['productName']?.toString() ??
-                                        item['name']?.toString() ??
-                                        'Product';
-
-                                final quantity =
-                                    (item['quantity'] as num?)?.toInt() ?? 1;
-
-                                final price =
-                                    (item['price'] as num?)?.toDouble() ?? 0;
-
-                                return ListTile(
-                                  contentPadding: EdgeInsets.zero,
-                                  title: Text(name),
-                                  subtitle: Text(
-                                    'Quantity: $quantity',
-                                  ),
-                                  trailing: Text(
-                                    '₹${(price * quantity).toStringAsFixed(2)}',
-                                  ),
-                                );
-                              }),
-                            ],
-                          ),
+                            );
+                          },
                         );
                       }),
                     ],
