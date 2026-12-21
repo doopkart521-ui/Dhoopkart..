@@ -1,5 +1,6 @@
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 import '../models/order_model.dart';
 
@@ -18,192 +19,356 @@ class OrderService {
     'cancelled',
   ];
 
-  // Create order with individual Seller statuses.
+  static const List<String> adminStatuses = [
+    'placed',
+    'confirmed',
+    'processing',
+    'shipped',
+    'delivered',
+    'cancelled',
+  ];
+
+  /// Creates customer order, seller-specific orders,
+  /// and reduces stock in one Firestore transaction.
   Future<String> createOrder(
     OrderModel order, {
     List<String> sellerIds = const [],
   }) async {
-    final doc = order.orderId.isEmpty
-        ? _orders.doc()
-        : _orders.doc(order.orderId);
+    final user = FirebaseAuth.instance.currentUser;
 
-    final uniqueSellerIds = sellerIds.toSet().toList();
+    if (user == null || user.uid != order.userId) {
+      throw Exception('Please sign in again before placing the order.');
+    }
 
-    final sellerStatusesMap = <String, String>{
-      for (final id in uniqueSellerIds) id: 'placed',
-    };
+    if (order.orderId.trim().isEmpty) {
+      throw ArgumentError('A stable order ID is required.');
+    }
 
-    await doc.set({
-      ...order.toMap(),
-      'orderId': doc.id,
-      'sellerIds': uniqueSellerIds,
-      'sellerOrderStatuses': sellerStatusesMap,
-      'createdAt': FieldValue.serverTimestamp(),
-      'updatedAt': FieldValue.serverTimestamp(),
+    if (order.items.isEmpty) {
+      throw ArgumentError('Order has no items.');
+    }
+
+    final orderRef = _orders.doc(order.orderId);
+
+    final itemsBySeller = <String, List<Map<String, dynamic>>>{};
+    final quantitiesByProduct = <String, int>{};
+
+    for (final raw in order.items) {
+      final item = Map<String, dynamic>.from(raw);
+
+      final productId = item['productId']?.toString() ?? '';
+      final sellerId = item['sellerId']?.toString() ?? '';
+      final quantity = (item['quantity'] as num?)?.toInt() ?? 0;
+
+      if (productId.isEmpty || sellerId.isEmpty || quantity <= 0) {
+        throw Exception('Invalid product information in cart.');
+      }
+
+      itemsBySeller.putIfAbsent(sellerId, () => []).add(item);
+
+      quantitiesByProduct.update(
+        productId,
+        (value) => value + quantity,
+        ifAbsent: () => quantity,
+      );
+    }
+
+    final derivedSellerIds = itemsBySeller.keys.toSet();
+
+    if (sellerIds.isNotEmpty &&
+        !derivedSellerIds.containsAll(sellerIds.toSet())) {
+      throw Exception('Seller information does not match order items.');
+    }
+
+    final productRefs = quantitiesByProduct.keys
+        .map((id) => _firestore.collection('products').doc(id))
+        .toList();
+
+    return _firestore.runTransaction<String>((transaction) async {
+      // Prevent duplicate stock deduction on retry.
+      final existingOrder = await transaction.get(orderRef);
+
+      if (existingOrder.exists) {
+        final existingData =
+            existingOrder.data() ?? <String, dynamic>{};
+
+        final existingUser = existingData['userId']?.toString();
+        final existingQuantities = existingData['productQuantities'];
+
+        var sameCart = existingQuantities is Map &&
+            existingQuantities.length == quantitiesByProduct.length;
+
+        if (sameCart) {
+          for (final entry in quantitiesByProduct.entries) {
+            if (existingQuantities[entry.key] != entry.value) {
+              sameCart = false;
+              break;
+            }
+          }
+        }
+
+        if (existingUser == user.uid && sameCart) {
+          return orderRef.id;
+        }
+
+        throw Exception(
+          'A previous order attempt exists with different cart details. '
+          'Open My Orders before trying again.',
+        );
+      }
+
+      // Read all products before writing anything.
+      final productSnapshots =
+          <DocumentSnapshot<Map<String, dynamic>>>[];
+
+      for (final ref in productRefs) {
+        productSnapshots.add(await transaction.get(ref));
+      }
+
+      final productData = <String, Map<String, dynamic>>{};
+
+      for (final snap in productSnapshots) {
+        final data = snap.data();
+
+        if (!snap.exists || data == null) {
+          throw Exception('A product in your cart is no longer available.');
+        }
+
+        productData[snap.id] = data;
+      }
+
+      // Check availability and stock.
+      for (final entry in quantitiesByProduct.entries) {
+        final data = productData[entry.key]!;
+
+        if (data['status'] != 'approved' ||
+            data['isActive'] != true) {
+          throw Exception('A product in your cart is unavailable.');
+        }
+
+        final stock = (data['stock'] as num?)?.toInt() ?? 0;
+
+        if (stock < entry.value) {
+          throw Exception('Insufficient stock.');
+        }
+      }
+
+      // Verify current seller and product price.
+      for (final item in order.items) {
+        final current =
+            productData[item['productId'].toString()]!;
+
+        final currentSeller =
+            current['sellerId']?.toString() ?? '';
+
+        final currentPrice =
+            (current['price'] as num?)?.toDouble() ?? -1;
+
+        final submittedPrice =
+            (item['price'] as num?)?.toDouble() ?? -2;
+
+        if (currentSeller != item['sellerId']?.toString() ||
+            currentPrice != submittedPrice) {
+          throw Exception(
+            'A product price or seller changed. Refresh your cart.',
+          );
+        }
+      }
+
+      final now = FieldValue.serverTimestamp();
+
+      final productQuantities =
+          Map<String, int>.from(quantitiesByProduct);
+
+      final orderData = <String, dynamic>{
+        ...order.toMap(),
+        'productQuantities': productQuantities,
+        'orderId': orderRef.id,
+        'sellerIds': derivedSellerIds.toList(),
+        'createdAt': now,
+        'updatedAt': now,
+        'orderStatus': 'placed',
+        'paymentStatus': 'pending',
+        'paymentMethod': 'cod',
+      };
+
+      transaction.set(orderRef, orderData);
+
+      // Create one private order document for each seller.
+      for (final entry in itemsBySeller.entries) {
+        final sellerId = entry.key;
+
+        final sellerRef =
+            orderRef.collection('sellerOrders').doc(sellerId);
+
+        final sellerTotal = entry.value.fold<double>(
+          0,
+          (sum, item) {
+            final itemTotal =
+                (item['totalPrice'] as num?)?.toDouble();
+
+            final price =
+                (item['price'] as num?)?.toDouble() ?? 0;
+
+            final quantity =
+                (item['quantity'] as num?)?.toInt() ?? 0;
+
+            return sum + (itemTotal ?? price * quantity);
+          },
+        );
+
+        transaction.set(sellerRef, {
+          'orderId': orderRef.id,
+          'sellerId': sellerId,
+          'userId': order.userId,
+          'customerName': order.customerName,
+          'customerPhone': order.customerPhone,
+          'deliveryAddress': order.deliveryAddress,
+          'items': entry.value,
+          'sellerTotal': sellerTotal,
+          'status': 'placed',
+          'createdAt': now,
+          'updatedAt': now,
+        });
+      }
+
+      // Reduce stock in the same transaction.
+      for (final entry in quantitiesByProduct.entries) {
+        final ref =
+            _firestore.collection('products').doc(entry.key);
+
+        final currentStock =
+            (productData[entry.key]!['stock'] as num).toInt();
+
+        transaction.update(ref, {
+          'stock': currentStock - entry.value,
+          'lastStockOrderId': orderRef.id,
+          'lastStockQuantity': entry.value,
+        });
+      }
+
+      return orderRef.id;
     });
-
-    return doc.id;
   }
 
-  // Get single order.
   Future<OrderModel?> getOrder(String orderId) async {
     final doc = await _orders.doc(orderId).get();
 
-    if (!doc.exists || doc.data() == null) {
-      return null;
-    }
+    if (!doc.exists || doc.data() == null) return null;
 
-    return _orderFromDocument(doc);
+    return OrderModel.fromMap({
+      ...doc.data()!,
+      'orderId': doc.id,
+    });
   }
 
-  // Customer orders.
   Stream<List<OrderModel>> getCustomerOrders(String userId) {
     return _orders
         .where('userId', isEqualTo: userId)
         .snapshots()
         .map(
-          (snapshot) =>
-              snapshot.docs.map(_orderFromDocument).toList(),
+          (snapshot) => snapshot.docs
+              .map(
+                (doc) => OrderModel.fromMap({
+                  ...doc.data(),
+                  'orderId': doc.id,
+                }),
+              )
+              .toList(),
         );
   }
 
-  // All orders for Admin.
   Stream<List<OrderModel>> getAllOrders() {
     return _orders.snapshots().map(
-          (snapshot) =>
-              snapshot.docs.map(_orderFromDocument).toList(),
+          (snapshot) => snapshot.docs
+              .map(
+                (doc) => OrderModel.fromMap({
+                  ...doc.data(),
+                  'orderId': doc.id,
+                }),
+              )
+              .toList(),
         );
   }
 
-  // Seller orders.
-  Stream<List<OrderModel>> getSellerOrders(String sellerId) {
+  /// Seller-specific collection-group query.
+  Stream<QuerySnapshot<Map<String, dynamic>>> getSellerOrders(
+    String sellerId,
+  ) {
+    return _firestore
+        .collectionGroup('sellerOrders')
+        .where('sellerId', isEqualTo: sellerId)
+        .snapshots();
+  }
+
+  Stream<DocumentSnapshot<Map<String, dynamic>>> streamSellerOrder({
+    required String orderId,
+    required String sellerId,
+  }) {
     return _orders
-        .where('sellerIds', arrayContains: sellerId)
-        .snapshots()
-        .map(
-          (snapshot) =>
-              snapshot.docs.map(_orderFromDocument).toList(),
-        );
+        .doc(orderId)
+        .collection('sellerOrders')
+        .doc(sellerId)
+        .snapshots();
   }
 
-  // Get individual Seller order status.
-  String getSellerOrderStatus(
-    Map<String, dynamic> orderData,
-    String sellerId,
-  ) {
-    final statuses = orderData['sellerOrderStatuses'];
-
-    if (statuses is Map && statuses[sellerId] != null) {
-      return statuses[sellerId].toString();
-    }
-
-    return 'placed';
-  }
-
-  // Stream individual Seller order status.
-  Stream<String> streamSellerOrderStatus(
-    String orderId,
-    String sellerId,
-  ) {
-    return _orders.doc(orderId).snapshots().map((snapshot) {
-      final data = snapshot.data();
-
-      if (data == null) {
-        return 'placed';
-      }
-
-      return getSellerOrderStatus(data, sellerId);
-    });
-  }
-
-  // Validate Seller status transition.
-  bool _isValidSellerTransition(
-    String currentStatus,
-    String newStatus,
-  ) {
-    const allowedTransitions = {
+  bool _validTransition(String current, String next) {
+    const transitions = {
       'placed': ['confirmed', 'cancelled'],
       'confirmed': ['processing', 'cancelled'],
       'processing': ['shipped', 'cancelled'],
       'shipped': ['delivered'],
-      'delivered': [],
-      'cancelled': [],
+      'delivered': <String>[],
+      'cancelled': <String>[],
     };
 
-    return allowedTransitions[currentStatus]?.contains(newStatus) ??
-        false;
+    return transitions[current]?.contains(next) ?? false;
   }
 
-  // Update only this Seller's order status.
   Future<void> updateSellerOrderStatus({
     required String orderId,
     required String sellerId,
     required String status,
   }) async {
-    if (!sellerStatuses.contains(status) || status == 'placed') {
-      throw ArgumentError('Invalid seller order status.');
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+
+    if (uid == null || uid != sellerId) {
+      throw Exception('Not authorized.');
     }
 
-    final docRef = _orders.doc(orderId);
+    if (!sellerStatuses.contains(status) || status == 'placed') {
+      throw ArgumentError('Invalid seller status.');
+    }
+
+    final ref =
+        _orders.doc(orderId).collection('sellerOrders').doc(sellerId);
 
     await _firestore.runTransaction((transaction) async {
-      final snapshot = await transaction.get(docRef);
+      final snap = await transaction.get(ref);
 
-      if (!snapshot.exists) {
-        throw Exception('Order not found.');
+      if (!snap.exists) {
+        throw Exception('Seller order not found.');
       }
 
-      final data = snapshot.data()!;
+      final data = snap.data()!;
+      final current = data['status']?.toString() ?? 'placed';
 
-      final sellerIds = List<String>.from(
-        data['sellerIds'] ?? [],
-      );
-
-      if (!sellerIds.contains(sellerId)) {
-        throw Exception(
-          'This order does not belong to your shop.',
-        );
+      if (!_validTransition(current, status)) {
+        throw Exception('Invalid status change: $current → $status');
       }
 
-      final rawStatuses = data['sellerOrderStatuses'];
-
-      final statuses = rawStatuses is Map
-          ? Map<String, dynamic>.from(rawStatuses)
-          : <String, dynamic>{};
-
-      final currentStatus =
-          statuses[sellerId]?.toString() ?? 'placed';
-
-      if (!_isValidSellerTransition(currentStatus, status)) {
-        throw Exception(
-          'Invalid status change: $currentStatus to $status',
-        );
-      }
-
-      statuses[sellerId] = status;
-
-      transaction.update(docRef, {
-        'sellerOrderStatuses': statuses,
+      transaction.update(ref, {
+        'status': status,
         'updatedAt': FieldValue.serverTimestamp(),
       });
     });
   }
 
-  // Existing general/Admin order status.
   Future<void> updateOrderStatus({
     required String orderId,
     required String status,
   }) async {
-    const allowedStatuses = {
-      'placed',
-      'confirmed',
-      'processing',
-      'shipped',
-      'delivered',
-      'cancelled',
-    };
-
-    if (!allowedStatuses.contains(status)) {
+    if (!adminStatuses.contains(status)) {
       throw ArgumentError('Invalid order status.');
     }
 
@@ -213,19 +378,18 @@ class OrderService {
     });
   }
 
-  // Update payment status.
   Future<void> updatePaymentStatus({
     required String orderId,
     required String status,
   }) async {
-    const allowedStatuses = {
+    const allowed = {
       'pending',
       'paid',
       'failed',
       'refunded',
     };
 
-    if (!allowedStatuses.contains(status)) {
+    if (!allowed.contains(status)) {
       throw ArgumentError('Invalid payment status.');
     }
 
@@ -233,71 +397,5 @@ class OrderService {
       'paymentStatus': status,
       'updatedAt': FieldValue.serverTimestamp(),
     });
-  }
-
-  // Cancel customer order.
-  Future<void> cancelOrder(String orderId) async {
-    final doc = await _orders.doc(orderId).get();
-
-    if (!doc.exists) {
-      throw Exception('Order not found.');
-    }
-
-    final status = doc.data()?['orderStatus'];
-
-    if (status == 'shipped' ||
-        status == 'delivered' ||
-        status == 'cancelled') {
-      throw Exception('This order cannot be cancelled.');
-    }
-
-    await _orders.doc(orderId).update({
-      'orderStatus': 'cancelled',
-      'updatedAt': FieldValue.serverTimestamp(),
-    });
-  }
-
-  // Convert Firestore document to OrderModel.
-  OrderModel _orderFromDocument(
-    DocumentSnapshot<Map<String, dynamic>> doc,
-  ) {
-    final data = doc.data();
-
-    if (data == null) {
-      throw StateError(
-        'Order document has no data: ${doc.id}',
-      );
-    }
-
-    return OrderModel.fromMap({
-      ...data,
-      'orderId': doc.id,
-      'createdAt': _readDate(data['createdAt']),
-      'updatedAt': _readNullableDate(data['updatedAt']),
-    });
-  }
-
-  DateTime _readDate(dynamic value) {
-    if (value is Timestamp) {
-      return value.toDate();
-    }
-
-    if (value is DateTime) {
-      return value;
-    }
-
-    return DateTime.now();
-  }
-
-  DateTime? _readNullableDate(dynamic value) {
-    if (value is Timestamp) {
-      return value.toDate();
-    }
-
-    if (value is DateTime) {
-      return value;
-    }
-
-    return null;
   }
 }
