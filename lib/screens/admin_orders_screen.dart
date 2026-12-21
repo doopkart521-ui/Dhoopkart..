@@ -1,11 +1,37 @@
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
-class AdminOrdersScreen extends StatelessWidget {
+class AdminOrdersScreen extends StatefulWidget {
   const AdminOrdersScreen({super.key});
 
+  @override
+  State<AdminOrdersScreen> createState() => _AdminOrdersScreenState();
+}
+
+class _AdminOrdersScreenState extends State<AdminOrdersScreen> {
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+
+  final Set<String> _savingOrders = {};
+
+  static const List<String> orderStatuses = [
+    'placed',
+    'confirmed',
+    'processing',
+    'shipped',
+    'delivered',
+    'cancelled',
+  ];
+
+  static const List<String> paymentStatuses = [
+    'pending',
+    'paid',
+    'failed',
+    'refunded',
+  ];
+
   Stream<QuerySnapshot<Map<String, dynamic>>> getOrders() {
-    return FirebaseFirestore.instance
+    return _firestore
         .collection('orders')
         .orderBy('createdAt', descending: true)
         .snapshots();
@@ -31,6 +57,139 @@ class AdminOrdersScreen extends StatelessWidget {
       return fallback;
     }
     return value.toString();
+  }
+
+  Future<void> _updateOrderField({
+    required String orderId,
+    required String field,
+    required String value,
+  }) async {
+    final key = '$orderId-$field';
+
+    if (_savingOrders.contains(key)) return;
+
+    setState(() => _savingOrders.add(key));
+
+    try {
+      await _firestore.collection('orders').doc(orderId).update({
+        field: value,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Order updated successfully'),
+          backgroundColor: Colors.green,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Update failed: $e')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _savingOrders.remove(key));
+      }
+    }
+  }
+
+  Widget _statusDropdown({
+    required String orderId,
+    required String field,
+    required String currentValue,
+    required List<String> options,
+    required String label,
+  }) {
+    final key = '$orderId-$field';
+    final safeValue =
+        options.contains(currentValue) ? currentValue : options.first;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 6),
+          DropdownButtonFormField<String>(
+            key: ValueKey('$key-$safeValue'),
+            initialValue: safeValue,
+            decoration: const InputDecoration(
+              border: OutlineInputBorder(),
+              contentPadding: EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 8,
+              ),
+            ),
+            items: options.map((status) {
+              return DropdownMenuItem(
+                value: status,
+                child: Text(status.toUpperCase()),
+              );
+            }).toList(),
+            onChanged: _savingOrders.contains(key)
+                ? null
+                : (value) {
+                    if (value == null || value == currentValue) return;
+
+                    _updateOrderField(
+                      orderId: orderId,
+                      field: field,
+                      value: value,
+                    );
+                  },
+          ),
+          if (_savingOrders.contains(key))
+            const LinearProgressIndicator(),
+        ],
+      ),
+    );
+  }
+
+  Widget _sellerStatuses(String orderId) {
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: _firestore
+          .collection('orders')
+          .doc(orderId)
+          .collection('sellerOrders')
+          .snapshots(),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return const Text('Unable to load seller statuses.');
+        }
+
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Padding(
+            padding: EdgeInsets.all(8),
+            child: CircularProgressIndicator(),
+          );
+        }
+
+        final sellers = snapshot.data?.docs ?? [];
+
+        if (sellers.isEmpty) {
+          return const Text('No seller orders found.');
+        }
+
+        return Column(
+          children: sellers.map((sellerDoc) {
+            final seller = sellerDoc.data();
+
+            return _info(
+              'Seller ${sellerDoc.id}',
+              read(seller['status'], 'placed'),
+            );
+          }).toList(),
+        );
+      },
+    );
   }
 
   @override
@@ -80,26 +239,24 @@ class AdminOrdersScreen extends StatelessWidget {
               ...orders.map((doc) {
                 final order = doc.data();
 
-                final customerName = read(order['customerName'], 'Customer');
+                final customerName =
+                    read(order['customerName'], 'Customer');
                 final phone = read(order['customerPhone']);
                 final address = read(order['deliveryAddress']);
                 final total = number(order['totalAmount']);
                 final subtotal = number(order['subtotal']);
                 final deliveryCharge = number(order['deliveryCharge']);
 
-                final paymentMethod = read(order['paymentMethod'], 'COD');
-                final paymentStatus = read(order['paymentStatus'], 'Pending');
-                final orderStatus = read(order['orderStatus'], 'Placed');
+                final paymentMethod =
+                    read(order['paymentMethod'], 'COD');
+                final paymentStatus =
+                    read(order['paymentStatus'], 'pending');
+                final orderStatus =
+                    read(order['orderStatus'], 'placed');
 
                 final items = order['items'] is List
                     ? order['items'] as List
                     : [];
-
-                final sellerStatuses =
-                    order['sellerOrderStatuses'] is Map
-                        ? Map<String, dynamic>.from(
-                            order['sellerOrderStatuses'])
-                        : <String, dynamic>{};
 
                 return Card(
                   margin: const EdgeInsets.only(bottom: 14),
@@ -126,36 +283,54 @@ class AdminOrdersScreen extends StatelessWidget {
 
                       const Divider(),
 
-                      _info('Subtotal', '₹${subtotal.toStringAsFixed(2)}'),
+                      _info(
+                        'Subtotal',
+                        '₹${subtotal.toStringAsFixed(2)}',
+                      ),
                       _info(
                         'Delivery Charge',
                         '₹${deliveryCharge.toStringAsFixed(2)}',
                       ),
-                      _info('Total Amount', '₹${total.toStringAsFixed(2)}'),
+                      _info(
+                        'Total Amount',
+                        '₹${total.toStringAsFixed(2)}',
+                      ),
                       _info('Payment Method', paymentMethod),
-                      _info('Payment Status', paymentStatus),
-                      _info('Order Status', orderStatus),
 
-                      if (sellerStatuses.isNotEmpty) ...[
-                        const Divider(),
-                        const Align(
-                          alignment: Alignment.centerLeft,
-                          child: Text(
-                            'Seller Order Status',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 16,
-                            ),
+                      const Divider(),
+
+                      _statusDropdown(
+                        orderId: doc.id,
+                        field: 'orderStatus',
+                        currentValue: orderStatus,
+                        options: orderStatuses,
+                        label: 'Manage Order Status',
+                      ),
+
+                      _statusDropdown(
+                        orderId: doc.id,
+                        field: 'paymentStatus',
+                        currentValue: paymentStatus,
+                        options: paymentStatuses,
+                        label: 'Manage Payment Status',
+                      ),
+
+                      const Divider(),
+
+                      const Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          'Seller Order Status',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 16,
                           ),
                         ),
-                        const SizedBox(height: 8),
-                        ...sellerStatuses.entries.map(
-                          (entry) => _info(
-                            'Seller ${entry.key}',
-                            entry.value.toString(),
-                          ),
-                        ),
-                      ],
+                      ),
+
+                      const SizedBox(height: 8),
+
+                      _sellerStatuses(doc.id),
 
                       const Divider(),
 
@@ -169,6 +344,7 @@ class AdminOrdersScreen extends StatelessWidget {
                           ),
                         ),
                       ),
+
                       const SizedBox(height: 8),
 
                       if (items.isEmpty)
@@ -190,11 +366,14 @@ class AdminOrdersScreen extends StatelessWidget {
 
                         return ListTile(
                           contentPadding: EdgeInsets.zero,
-                          leading: const Icon(Icons.inventory_2_outlined),
+                          leading: const Icon(
+                            Icons.inventory_2_outlined,
+                          ),
                           title: Text(name),
                           subtitle: Text(
-                            'Quantity: ${quantity.toInt()}'
-                            '\nPrice: ₹${price.toStringAsFixed(2)}',
+                            'Seller: ${read(item['sellerId'])}\n'
+                            'Quantity: ${quantity.toInt()}\n'
+                            'Price: ₹${price.toStringAsFixed(2)}',
                           ),
                           isThreeLine: true,
                           trailing: Text(
