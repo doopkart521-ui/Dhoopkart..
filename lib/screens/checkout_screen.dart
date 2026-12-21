@@ -1,4 +1,5 @@
 
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
@@ -44,7 +45,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
     if (user != null) {
       _nameController.text = user.displayName ?? '';
-      _phoneController.text = '';
     }
 
     if (mounted) {
@@ -79,12 +79,15 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
     setState(() => _placingOrder = true);
 
+    var orderCreated = false;
+    String? createdOrderId;
+
     try {
       final verifiedItems = <Map<String, dynamic>>[];
       final sellerIds = <String>{};
       double subtotal = 0;
 
-      // Verify every cart item against the current Firestore product.
+      // Fetch latest product details.
       for (final cartItem in cartItems) {
         final ProductModel? product =
             await _productService.getProduct(cartItem.productId);
@@ -111,6 +114,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         }
 
         final itemTotal = product.price * cartItem.quantity;
+
         subtotal += itemTotal;
         sellerIds.add(product.sellerId);
 
@@ -127,8 +131,12 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
       const deliveryCharge = 0.0;
 
+      // Generate stable ID before creating the order.
+      final orderId =
+          FirebaseFirestore.instance.collection('orders').doc().id;
+
       final order = OrderModel(
-        orderId: '',
+        orderId: orderId,
         userId: userId,
         customerName: _nameController.text.trim(),
         customerPhone: _phoneController.text.trim(),
@@ -142,13 +150,19 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         orderStatus: 'placed',
       );
 
-      // Save order with Seller IDs and individual seller statuses.
-      await _orderService.createOrder(
+      createdOrderId = await _orderService.createOrder(
         order,
         sellerIds: sellerIds.toList(),
       );
 
-      await _cartService.clearCart(userId);
+      orderCreated = true;
+
+      // Cart is cleared only after successful order creation.
+      try {
+        await _cartService.clearCart(userId);
+      } catch (_) {
+        // Order already exists. Do not report order failure.
+      }
 
       if (!mounted) return;
 
@@ -174,7 +188,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       setState(() => _placingOrder = false);
 
       _showMessage(
-        e.toString().replaceFirst('Exception: ', ''),
+        orderCreated
+            ? 'Order $createdOrderId was created. Please check My Orders.'
+            : e.toString().replaceFirst('Exception: ', ''),
       );
     }
   }
@@ -358,8 +374,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                       ),
                       const SizedBox(height: 8),
 
-                      Card(
-                        child: const ListTile(
+                      const Card(
+                        child: ListTile(
                           leading: Icon(Icons.payments_outlined),
                           title: Text('Cash on Delivery'),
                           subtitle: Text(
