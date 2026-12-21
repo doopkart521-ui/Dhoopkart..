@@ -15,8 +15,6 @@ class SellerOrdersScreen extends StatefulWidget {
 
 class _SellerOrdersScreenState extends State<SellerOrdersScreen> {
   final FirebaseAuth _auth = FirebaseAuth.instance;
-  final FirebaseFirestore _firestore =
-      FirebaseFirestore.instance;
   final OrderService _orderService = OrderService();
 
   final Set<String> _savingOrders = {};
@@ -78,9 +76,11 @@ class _SellerOrdersScreenState extends State<SellerOrdersScreen> {
     required String sellerId,
     required String status,
   }) async {
-    if (_savingOrders.contains(orderId)) return;
+    final savingKey = '$orderId-$sellerId';
 
-    setState(() => _savingOrders.add(orderId));
+    if (_savingOrders.contains(savingKey)) return;
+
+    setState(() => _savingOrders.add(savingKey));
 
     try {
       await _orderService.updateSellerOrderStatus(
@@ -94,17 +94,22 @@ class _SellerOrdersScreenState extends State<SellerOrdersScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Order status updated successfully'),
+          backgroundColor: Colors.green,
         ),
       );
     } catch (e) {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Status update failed: $e')),
+        SnackBar(
+          content: Text(
+            'Status update failed: ${e.toString().replaceFirst('Exception: ', '')}',
+          ),
+        ),
       );
     } finally {
       if (mounted) {
-        setState(() => _savingOrders.remove(orderId));
+        setState(() => _savingOrders.remove(savingKey));
       }
     }
   }
@@ -127,16 +132,15 @@ class _SellerOrdersScreenState extends State<SellerOrdersScreen> {
         backgroundColor: const Color(0xFFFFA726),
       ),
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-        stream: _firestore
-            .collection('orders')
-            .where('sellerIds', arrayContains: sellerId)
-            .snapshots(),
+        stream: _orderService.getSellerOrders(sellerId),
         builder: (context, snapshot) {
           if (snapshot.hasError) {
             return Center(
               child: Padding(
                 padding: const EdgeInsets.all(20),
-                child: Text('Unable to load orders:\n${snapshot.error}'),
+                child: Text(
+                  'Unable to load orders:\n${snapshot.error}',
+                ),
               ),
             );
           }
@@ -172,51 +176,40 @@ class _SellerOrdersScreenState extends State<SellerOrdersScreen> {
             return bTime.compareTo(aTime);
           });
 
-          final orderCards = <Widget>[];
+          return ListView.builder(
+            padding: const EdgeInsets.all(12),
+            itemCount: sortedDocuments.length,
+            itemBuilder: (context, index) {
+              final doc = sortedDocuments[index];
+              final data = doc.data();
 
-          for (final doc in sortedDocuments) {
-            final data = doc.data();
+              // Parent order document ID.
+              final orderId =
+                  data['orderId']?.toString() ??
+                  doc.reference.parent.parent?.id ??
+                  '';
 
-            final rawItems = data['items'] is List
-                ? data['items'] as List
-                : [];
+              if (orderId.isEmpty) {
+                return const SizedBox.shrink();
+              }
 
-            final allItems = rawItems
-                .whereType<Map>()
-                .map((item) => Map<String, dynamic>.from(item))
-                .toList();
+              final sellerItems = (data['items'] is List
+                      ? data['items'] as List
+                      : [])
+                  .whereType<Map>()
+                  .map((item) => Map<String, dynamic>.from(item))
+                  .toList();
 
-            final sellerItems = allItems.where((item) {
-              return item['sellerId']?.toString() == sellerId;
-            }).toList();
+              final currentStatus =
+                  data['status']?.toString() ?? 'placed';
 
-            if (sellerItems.isEmpty) continue;
+              final nextStatuses = _nextStatuses(currentStatus);
+              final savingKey = '$orderId-$sellerId';
+              final isSaving = _savingOrders.contains(savingKey);
 
-            final rawStatuses = data['sellerOrderStatuses'];
+              final sellerTotal = _number(data['sellerTotal']);
 
-            final statuses = rawStatuses is Map
-                ? Map<String, dynamic>.from(rawStatuses)
-                : <String, dynamic>{};
-
-            final currentStatus =
-                statuses[sellerId]?.toString() ??
-                data['orderStatus']?.toString() ??
-                'placed';
-
-            final nextStatuses = _nextStatuses(currentStatus);
-            final isSaving = _savingOrders.contains(doc.id);
-
-            final sellerTotal = sellerItems.fold<double>(
-              0,
-              (total, item) {
-                return total +
-                    _number(item['price']) *
-                    _number(item['quantity']);
-              },
-            );
-
-            orderCards.add(
-              Card(
+              return Card(
                 margin: const EdgeInsets.only(bottom: 14),
                 child: Padding(
                   padding: const EdgeInsets.all(14),
@@ -224,17 +217,27 @@ class _SellerOrdersScreenState extends State<SellerOrdersScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Order ID: ${doc.id}',
+                        'Order ID: $orderId',
                         style: const TextStyle(
                           fontWeight: FontWeight.bold,
                         ),
                       ),
-                      Text('Date: ${_formatDate(data['createdAt'])}'),
+
+                      Text(
+                        'Date: ${_formatDate(data['createdAt'])}',
+                      ),
+
                       const Divider(),
 
-                      Text('Customer: ${_read(data['customerName'])}'),
-                      Text('Phone: ${_read(data['customerPhone'])}'),
-                      Text('Address: ${_read(data['deliveryAddress'])}'),
+                      Text(
+                        'Customer: ${_read(data['customerName'])}',
+                      ),
+                      Text(
+                        'Phone: ${_read(data['customerPhone'])}',
+                      ),
+                      Text(
+                        'Address: ${_read(data['deliveryAddress'])}',
+                      ),
 
                       const SizedBox(height: 12),
 
@@ -250,16 +253,16 @@ class _SellerOrdersScreenState extends State<SellerOrdersScreen> {
                         final price = _number(item['price']);
                         final quantity = _number(item['quantity']);
 
-                        return ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(
-                            _read(
-                              item['productName'] ??
+                        final productName = _read(
+                          item['productName'] ??
                               item['name'] ??
                               item['title'],
-                              'Product',
-                            ),
-                          ),
+                          'Product',
+                        );
+
+                        return ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(productName),
                           subtitle: Text(
                             'Quantity: ${quantity.toInt()}',
                           ),
@@ -290,8 +293,9 @@ class _SellerOrdersScreenState extends State<SellerOrdersScreen> {
 
                       if (nextStatuses.isNotEmpty) ...[
                         const SizedBox(height: 10),
+
                         DropdownButtonFormField<String>(
-                          key: ValueKey('${doc.id}-$currentStatus'),
+                          key: ValueKey('$orderId-$currentStatus'),
                           initialValue: null,
                           decoration: const InputDecoration(
                             labelText: 'Update Order Status',
@@ -310,14 +314,16 @@ class _SellerOrdersScreenState extends State<SellerOrdersScreen> {
                                   if (value == null) return;
 
                                   _updateStatus(
-                                    orderId: doc.id,
+                                    orderId: orderId,
                                     sellerId: sellerId,
                                     status: value,
                                   );
                                 },
                         ),
                       ] else
-                        const Text('This order has reached its final status.'),
+                        const Text(
+                          'This order has reached its final status.',
+                        ),
 
                       if (isSaving)
                         const Padding(
@@ -327,22 +333,8 @@ class _SellerOrdersScreenState extends State<SellerOrdersScreen> {
                     ],
                   ),
                 ),
-              ),
-            );
-          }
-
-          if (orderCards.isEmpty) {
-            return const Center(
-              child: Text(
-                'Orders exist, but no matching products were found for this seller.',
-                textAlign: TextAlign.center,
-              ),
-            );
-          }
-
-          return ListView(
-            padding: const EdgeInsets.all(12),
-            children: orderCards,
+              );
+            },
           );
         },
       ),
